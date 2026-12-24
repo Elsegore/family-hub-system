@@ -557,7 +557,8 @@ try {
   check('release tools: deploy-web builds both apps + deploys Hosting; release-apk bumps code, hashes APK, writes updates.json',
     /firebase-tools deploy --only hosting/.test(deployWeb) && /build-www\.js/.test(deployWeb) && /version\.json/.test(deployWeb) &&
     /sha256/.test(releaseApk) && /updates\.json/.test(releaseApk) && /build-apks\.js/.test(releaseApk) &&
-    /versionCode/.test(releaseApk) && fs.existsSync(path.join(root, 'tools', 'watch-web.js')) &&
+    /versionCode/.test(releaseApk) && /github\.com/.test(releaseApk) && /releases\/download/.test(releaseApk) &&
+    /gh release/.test(releaseApk) && fs.existsSync(path.join(root, 'tools', 'watch-web.js')) &&
     /node tools\/deploy-web\.js|deploy-web\.js/.test(fs.readFileSync(path.join(root, 'AGENTS.md'), 'utf8')));
 
   const roku = path.join(root, 'roku-hub');

@@ -37,8 +37,9 @@ Web apps are HTML/CSS/JS, Capacitor-ready. Demo mode = localStorage seed data.
     pick it up on next app open/resume — no APK rebuild or install. Only
     `dist/web/` is uploaded; never put secrets/keystores there. Native shell
     changes (manifest/plugins/Java/icons) need `node tools/release-apk.js`
-    (builds the APKs into `dist/updates`; they are not hosted — install them
-    manually for now). `tools/watch-web.js`
+    (builds the APKs into `dist/updates` and uploads them to a private
+    GitHub release; `updates.json` points the in-app updater at those
+    download URLs). `tools/watch-web.js`
     is the optional save-to-deploy watcher for manual VS Code edits.
     Firebase CLI login is required once (`npx firebase-tools login` or the
     device-code flow).
@@ -63,6 +64,8 @@ Web apps are HTML/CSS/JS, Capacitor-ready. Demo mode = localStorage seed data.
 - shared/updater.js + FamilyHubUpdatePlugin.java (both apps) + tools/release-apk.js
   — web version.json auto-reload plus a native shell version check; shell
   settings live in each app's `capacitor.config.json` (`server.url`).
-  `tools/release-apk.js` stages APKs in `dist/updates` (not hosted).
+  `tools/release-apk.js` stages APKs in `dist/updates` and publishes them
+  to a public GitHub release; `updates.json` points the in-app updater
+  at the GitHub download URLs.
 - Shared web files copied by build-www.js: core.js, theme.css, firebase.js,
   firebase-config.js, calendar.js, grid.js, hub-json.js, updater.js

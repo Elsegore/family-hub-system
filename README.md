@@ -83,8 +83,9 @@ The Android shells load the web apps from Firebase Hosting, so **web edits
 - Web apps also reload automatically when you return to the app after a new
   deploy (`dist/web/version.json` check, `shared/updater.js`).
 - Native shell changes (manifest/plugins/Java/icons) are built with
-  `node tools/release-apk.js` → APKs go to `dist/updates/` (not hosted;
-  install them manually for now).
+  `node tools/release-apk.js` → APKs go to `dist/updates/` and are
+  published to a public GitHub release; phones see an "Update available"
+  banner and install with one tap (SHA-256 verified).
 
 `firebase login` is needed once on your PC (`npx firebase-tools login`), or
 complete the browser flow and paste the code. Only `dist/web/` is hosted;
