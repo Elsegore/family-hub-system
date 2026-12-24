@@ -1,0 +1,68 @@
+# AGENTS.md — read this first (opencode)
+
+Family Hub System: parent Android app (2 parents), Clara chore Android app,
+Roku TV display hub, Firebase sync, Google Calendar read-only via worker.
+Web apps are HTML/CSS/JS, Capacitor-ready. Demo mode = localStorage seed data.
+
+## Hard rules — do not break
+1. **No dollar values for Clara or TV.** Stars only. The 25¢/star conversion
+   (`starValueDollars` in shared/core.js) is parent-app-private pricing help.
+   Never render it in clara-app/ or roku-hub/, never store it in Firestore.
+2. **Theme changes everywhere.** Theme + custom background live in one theme
+   document (demo: state.theme; Firebase: families/{id}/state/theme).
+   Parent app writes it; Clara app and Roku listen and repaint via CSS
+   variables (shared/theme.css + applyTheme) / theme colors in hub JSON.
+3. **Two parents, both full control.** Roles: parent (TJ), parent (wife),
+   kid (Clara), tv (read-only). Approvals, rewards, theme, TV layout:
+   either parent. Clara submits chores and requests rewards only.
+4. **Secrets stay secret.** Google secret iCal link only in the Cloudflare
+   worker env var. Family code never in code/screenshots/zips. Firebase web
+   config is fine to commit; security is firestore.rules.
+5. **Calendar is read-only Google iCal** via calendar-worker/. Not Firebase.
+   Never write to Google Calendar from these apps.
+6. **No device control** (TV power/volume, bulbs, AC) in this version.
+   "Control the TV" = control what the hub shows: pages/widgets/slideshow.
+7. **Bottom nav stays:** Home Chores Calendar Stars Rewards TV Family
+   (parent). Avatars inside Rewards. Mint/cream, dark green, white rounded
+   cards, pink chips, red accents unless the family theme says otherwise.
+8. **Mainly one hub page.** Extra pages = slideshow + night dim.
+9. Astro may later read/add/remind via the same Firestore; approvals and
+   star spending always need a parent's say-so. Don't build auto-approve.
+10. One change at a time; run `node tests/core.test.js` and syntax-check
+    JS before calling anything done. Tell TJ exactly how to test on phone/TV.
+11. **Auto-deploy web.** The Android shells load the hosted web apps
+    (Firebase Hosting `family-hub-f1b11`: `/parent/` and `/clara/`), so after
+    any change to `parent-app/`, `clara-app/` or `shared/` passes tests, run
+    `node tools/deploy-web.js` (builds `dist/web` + deploys Hosting). Phones
+    pick it up on next app open/resume — no APK rebuild or install. Only
+    `dist/web/` is uploaded; never put secrets/keystores there. Native shell
+    changes (manifest/plugins/Java/icons) need `node tools/release-apk.js`
+    (builds the APKs into `dist/updates`; they are not hosted — install them
+    manually for now). `tools/watch-web.js`
+    is the optional save-to-deploy watcher for manual VS Code edits.
+    Firebase CLI login is required once (`npx firebase-tools login` or the
+    device-code flow).
+
+## Where things live
+- shared/core.js — seed data, roles, approve/redeem/theme logic (tested)
+- shared/theme.css — shared look, CSS variables from theme
+- parent-app/app.js, clara-app/app.js — tabbed single-page apps
+- firebase/ — rules + data model; shared/firebase.js — wiring plan/stub
+- calendar-worker/worker.js — iCal -> JSON, RRULE expanded for next 30 days (read-only)
+- shared/calendar.js — apps' calendar fetch/cache/format helper (uses CALENDAR_WORKER_URL)
+- shared/hub-json.js + tools/build-hub-json.js — TV-safe hub snapshot builder
+  (also used by parent-app publishTv() and the worker); CLI is optional preview
+- calendar-worker/hub.js + worker.js `GET /hub.json` — reads Firestore
+  `state/tv` (public read), sanitizes, merges live calendar for the TV
+- parent-app/app.js `publishTv()` — debounced parent-only write to `state/tv`
+- roku-hub/ — BrightScript/SceneGraph channel; FetchTask (Task node) polls
+  DATA_URL in components/HubScene.brs every 60 s, repaints theme, slideshow,
+  night dim (tests/hub.test.mjs covers the pipeline + Roku static checks)
+- firebase.json + tools/deploy-web.js — Firebase Hosting of parent + Clara web
+  apps and `dist/web/version.json` (auto-reload); `tools/watch-web.js` watcher
+- shared/updater.js + FamilyHubUpdatePlugin.java (both apps) + tools/release-apk.js
+  — web version.json auto-reload plus a native shell version check; shell
+  settings live in each app's `capacitor.config.json` (`server.url`).
+  `tools/release-apk.js` stages APKs in `dist/updates` (not hosted).
+- Shared web files copied by build-www.js: core.js, theme.css, firebase.js,
+  firebase-config.js, calendar.js, grid.js, hub-json.js, updater.js

@@ -1,0 +1,19 @@
+{
+  "appId": "com.mcvay.familyhub.clara",
+  "appName": "Chore Stars",
+  "webDir": "www",
+  "server": {
+    "url": "https://family-hub-f1b11.web.app/clara/",
+    "androidScheme": "https",
+    "cleartext": false
+  },
+  "plugins": {
+    "SplashScreen": {
+      "backgroundColor": "#e8f3e4",
+      "launchShowDuration": 1200,
+      "launchAutoHide": true,
+      "androidScaleType": "CENTER_CROP",
+      "showSpinner": false
+    }
+  }
+}

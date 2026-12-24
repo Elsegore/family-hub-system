@@ -1,0 +1,20 @@
+name = "family-calendar"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+# Set the secret link with (never commit it, never paste it in chat):
+#   npx wrangler secret put SECRET_ICAL_URL
+# (paste Google Calendar Settings > Integrate calendar > Secret address in iCal format)
+#
+# Optional: override the timezone used for the "when" display labels.
+# By default the worker uses the calendar's X-WR-TIMEZONE, falling back to UTC.
+# DISPLAY_TZ = "America/Chicago"
+
+[vars]
+# TV hub at GET /hub.json: public Firebase web config values from
+# shared/firebase-config.js (safe to commit - security is firestore.rules).
+# Leave blank to serve the built-in starter hub + live calendar until
+# Firebase is live and the parent app has published a snapshot.
+FIREBASE_PROJECT_ID = "family-hub-f1b11"
+FIREBASE_API_KEY = "AIzaSyCoRC5lGT4W3xvRqIlQL-_xb08fGofdTdw"
+FAMILY_ID = "mcvay"

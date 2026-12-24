@@ -1,0 +1,4 @@
+# Local Cloudflare dev secrets and caches — never commit
+.dev.vars
+.wrangler/
+node_modules/

@@ -1,0 +1,65 @@
+rules_version = '2';
+// Family Hub security rules.
+// Roles live in families/{familyId}/members/{uid} with role:
+//   "parent" (TJ and wife — BOTH full control), "kid" (Clara), "tv" (read-only)
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function member(familyId) {
+      return get(/databases/$(database)/documents/families/$(familyId)/members/$(request.auth.uid)).data;
+    }
+    function isParent(familyId) { return request.auth != null && member(familyId).role == 'parent'; }
+    function isKid(familyId)    { return request.auth != null && member(familyId).role == 'kid'; }
+    function isMember(familyId) { return request.auth != null && member(familyId).role in ['parent','kid','tv']; }
+
+    match /families/{familyId} {
+      allow read: if isMember(familyId);
+      allow write: if isParent(familyId);
+
+      match /members/{uid} {
+        allow read: if isMember(familyId);
+        allow write: if isParent(familyId); // parents invite the 2nd parent / Clara / TV
+      }
+      // Theme + hub layout: parents write, everyone reads -> theme changes everywhere
+      match /state/{doc} {
+        allow read: if isMember(familyId);
+        allow write: if isParent(familyId);
+      }
+      // TV snapshot: display-only data for the Roku hub worker (/hub.json).
+      // Public read on purpose so the TV needs no account; parents write.
+      match /state/tv {
+        allow read: if true;
+        allow write: if isParent(familyId);
+      }
+      match /chores/{id}  { allow read: if isMember(familyId); allow write: if isParent(familyId); }
+      match /rewards/{id} { allow read: if isMember(familyId); allow write: if isParent(familyId); }
+      // Clara submits; only a parent approves (status -> approved/sent-back)
+      match /submissions/{id} {
+        allow read: if isMember(familyId);
+        allow create: if isKid(familyId)
+          && request.resource.data.status == 'waiting'
+          && request.resource.data.kidId == request.auth.uid;
+        allow update: if isParent(familyId);
+        allow delete: if isParent(familyId);
+      }
+      match /rewardRequests/{id} {
+        allow read: if isMember(familyId);
+        allow create: if isKid(familyId)
+          && request.resource.data.status == 'waiting'
+          && request.resource.data.kidId == request.auth.uid;
+        allow update: if isParent(familyId);
+        allow delete: if isParent(familyId);
+      }
+      // Star balance: parent writes only (approvals, reward spending, or a parent
+      // setting/adjusting the total directly in the Stars tab)
+      match /clara/{doc} {
+        allow read: if isMember(familyId);
+        allow write: if isParent(familyId);
+      }
+      // History: parents add an entry when they approve chores/rewards; everyone reads
+      match /history/{id} {
+        allow read: if isMember(familyId);
+        allow create, update, delete: if isParent(familyId);
+      }
+    }
+  }
+}

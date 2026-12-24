@@ -1,0 +1,10 @@
+{
+  "name": "family-hub-calendar-worker",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "npx wrangler dev",
+    "deploy": "npx wrangler deploy",
+    "secret": "npx wrangler secret put SECRET_ICAL_URL"
+  }
+}

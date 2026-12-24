@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<component name="HubScene" extends="Scene">
+  <script type="text/brightscript" uri="HubScene.brs"/>
+  <children>
+    <Rectangle id="bg" width="1280" height="720" color="0xE6F2E4FF"/>
+    <Poster id="bgPhoto" width="1280" height="720" loadWidth="1280" loadHeight="720" loadDisplayMode="scaleToZoom" visible="false"/>
+    <Rectangle id="bgOverlay" width="1280" height="720" color="0xFFFFFFFF" opacity="0" visible="false"/>
+    <Poster id="slidePhoto" width="1280" height="720" loadWidth="1280" loadHeight="720" loadDisplayMode="scaleToZoom" visible="false"/>
+    <Rectangle id="slideShade" width="1280" height="210" color="0x000000FF" opacity="0.5" visible="false"/>
+    <Rectangle id="slideFootShade" translation="[0,646]" width="1280" height="74" color="0x000000FF" opacity="0.5" visible="false"/>
+    <Group id="content">
+      <Group id="gridLayer"/>
+      <Label id="footer" translation="[60,694]" font="font:SmallSystemFont" color="0x6B7D6FFF" text=""/>
+    </Group>
+    <Rectangle id="nightShade" width="1280" height="720" color="0x000000FF" opacity="0.45" visible="false"/>
+    <Timer id="tick" duration="15" repeat="true"/>
+    <Timer id="poll" duration="60" repeat="true"/>
+    <Timer id="rotate" duration="8" repeat="true"/>
+  </children>
+</component>
