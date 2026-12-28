@@ -22,8 +22,9 @@ Web apps are HTML/CSS/JS, Capacitor-ready. Demo mode = localStorage seed data.
    Never write to Google Calendar from these apps.
 6. **No device control** (TV power/volume, bulbs, AC) in this version.
    "Control the TV" = control what the hub shows: pages/widgets/slideshow.
-7. **Bottom nav:** parent is `Home · Chores · Calendar · Rewards · TV · Family`
-   (Stars tab removed; Clara star details/edit live on Home → child details).
+7. **Bottom nav:** parent is `Home · Chores · Rewards · TV · Family`
+   (Stars tab removed; Clara star details/edit live on Home → child details.
+   Calendar is opened from the Home Calendar button.)
    Clara stays `Home · Chores · Monster · Stars · Rewards · Family` (Monster
    replaces Calendar on her phone; Calendar stays parent + TV). Monster
    items/avatars live inside Rewards on parent and the Monster tab on Clara.

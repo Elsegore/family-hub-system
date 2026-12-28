@@ -13,7 +13,7 @@ var childTab = 'home';           // where Back from child details returns
 var chosenStars = {};            // submissionId -> stars picked
 var liveStage = live ? 'loading' : 'demo'; // loading|signin|connecting|ready|denied|nomember|error
 var liveUser = null, liveMember = null, liveError = '', seedTried = false;
-var TABS = [['home','🏠','Home'],['chores','🧹','Chores'],['calendar','📅','Calendar'],
+var TABS = [['home','🏠','Home'],['chores','🧹','Chores'],
   ['rewards','🎁','Rewards'],['tv','📺','TV'],['family','👨‍👩‍👧','Family']];
 var app = document.getElementById('app'), nav = document.getElementById('nav');
 var CAL = window.FamilyHubCalendar || null;
@@ -353,7 +353,7 @@ function viewHome(){
     toast(r.ok?'Sent back to Clara':r.error); save(); }; });
   document.getElementById('home-clara').onclick=function(){ childTab='home'; tab='child'; render(); };
   document.getElementById('go-tv').onclick=function(){tab='tv';render();};
-  document.getElementById('home-calendar').onclick=function(){tab='calendar';render();
+  document.getElementById('home-calendar').onclick=function(){ modal=null; tab='calendar'; render(); window.scrollTo(0,0);
     if (calClient && calState.status!=='disabled' && calClient.isStale(60000)) calClient.refresh(); };
   document.getElementById('home-shopping').onclick=openShoppingModal;
   var ta=document.getElementById('timer-add'); if(ta) ta.onclick=function(){ openTimerModal(null); };
@@ -1291,10 +1291,10 @@ function renderTimerModal(){
   var del=document.getElementById('tm-del');
   if(del) del.onclick=function(){
     if(!confirm('Delete this countdown?')) return;
-    var next=(state.timers||[]).slice();
-    FH.deleteTimer({timers:next}, t.id);
+    var box={ timers: (state.timers||[]).slice() };
+    FH.deleteTimer(box, t.id);
     closeModal();
-    saveTimersList(next,'Countdown deleted');
+    saveTimersList(box.timers,'Countdown deleted');
   };
 }
 
