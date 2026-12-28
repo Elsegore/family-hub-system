@@ -329,6 +329,16 @@
     return r.seconds + 's';
   }
 
+  function formatTargetLabel(targetAt) {
+    var ms = timerTargetMs(targetAt);
+    if (!isFinite(ms)) return '';
+    try {
+      return new Date(ms).toLocaleString(undefined, { month:'short', day:'numeric', year:'numeric', hour:'numeric', minute:'2-digit' });
+    } catch (e) {
+      return new Date(ms).toISOString();
+    }
+  }
+
   function seedState() {
     return {
       version: 1,
