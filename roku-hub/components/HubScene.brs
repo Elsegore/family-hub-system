@@ -116,6 +116,7 @@ function demoData() as object
         todo: ["Milk", "Eggs", "Cat litter"],
         weather: { label: "", lat: invalid, lon: invalid, units: "fahrenheit" },
         calendarEvents: [],
+        dinner: ["Tonight: No dinner planned"],
         timers: [
             { id: "demo-new-year", title: "New Year", icon: "🎉", targetAt: "2027-01-01T06:00:00.000Z" }
         ],
@@ -651,6 +652,22 @@ function widgetText(k as string) as object
             end for
             if days.count() > 0 then oneLine = weatherLine(days[0], m.data.weather.units)
         end if
+    else if k = "dinner" then
+        head = "MEAL PLAN"
+        dn = m.data.dinner
+        if dn = invalid or dn.count() = 0 then
+            lines.push("No meal plan yet")
+            lines.push("Add meals in parent app")
+            oneLine = "No meal plan yet"
+        else
+            shown = 0
+            for each item in dn
+                if shown >= 7 then exit for
+                lines.push(item)
+                shown = shown + 1
+            end for
+            oneLine = dn[0]
+        end if
     else if k = "stars" then
         head = "CLARA'S STARS"
         s = starsLine(m.data.claraStars)
@@ -816,7 +833,7 @@ end sub
 function gridId(v as dynamic) as string
     if type(v) <> "String" then return ""
     k = LCase(v)
-    if k = "calendar" or k = "planner" or k = "chores" or k = "shopping" or k = "todo" or k = "stars" or k = "notes" or k = "clock" or k = "countdown" or k = "weather" then return k
+    if k = "calendar" or k = "planner" or k = "chores" or k = "shopping" or k = "todo" or k = "stars" or k = "notes" or k = "clock" or k = "countdown" or k = "weather" or k = "dinner" then return k
     return ""
 end function
 
@@ -830,6 +847,7 @@ function gridSize(k as string) as object
     if k = "shopping" then return [3, 3]
     if k = "todo" then return [3, 3]
     if k = "countdown" then return [3, 3]
+    if k = "dinner" then return [4, 4]
     if k = "notes" then return [2, 3]
     return [2, 2]
 end function
@@ -1054,6 +1072,7 @@ function normalizeData(raw as object) as object
     d.chores = []
     d.shopping = []
     d.todo = []
+    d.dinner = []
     d.timers = []
     d.photos = []
     d.weather = { label: "", lat: invalid, lon: invalid, units: "fahrenheit" }
@@ -1068,6 +1087,7 @@ function normalizeData(raw as object) as object
     else
         d.todo = d.shopping
     end if
+    if raw.dinner <> invalid then d.dinner = strList(raw.dinner, 14)
     if raw.timers <> invalid then d.timers = sanitizeTimersRoku(raw.timers)
     if type(raw.notes) = "String" then d.notes = raw.notes
     if type(raw.weather) = "roAssociativeArray" then d.weather = sanitizeWeather(raw.weather)

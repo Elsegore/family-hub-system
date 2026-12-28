@@ -48,12 +48,13 @@ export const DEFAULT_SNAPSHOT = {
   photos: [],
   slideshow: { enabled: true, secondsPerPhoto: 8 },
   nightDim: { enabled: true, start: '9:00 PM', end: '7:00 AM', startHour: 21, endHour: 7 },
+  dinner: [],
   notes: 'Back to school Jan 4'
 };
 
 const ROKU_COLOR = /^0x[0-9A-Fa-f]{8}$/;
-const WIDGET_NAMES = ['calendar', 'planner', 'chores', 'weather', 'shopping', 'todo', 'stars', 'countdown', 'photos', 'clock', 'notes'];
-const GRID_SIZES = { calendar: [5, 4], planner: [5, 5], chores: [5, 4], weather: [4, 3], clock: [3, 2], stars: [2, 2], shopping: [3, 3], todo: [3, 3], countdown: [3, 3], notes: [2, 3] };
+const WIDGET_NAMES = ['calendar', 'planner', 'chores', 'weather', 'shopping', 'todo', 'stars', 'countdown', 'dinner', 'photos', 'clock', 'notes'];
+const GRID_SIZES = { calendar: [5, 4], planner: [5, 5], chores: [5, 4], weather: [4, 3], clock: [3, 2], stars: [2, 2], shopping: [3, 3], todo: [3, 3], countdown: [3, 3], dinner: [4, 4], notes: [2, 3] };
 const PAGE_TYPES = ['widgets', 'slideshow', 'night'];
 
 function isObj(v) { return !!v && typeof v === 'object' && !Array.isArray(v); }
@@ -342,6 +343,7 @@ export function sanitizeHubSnapshot(raw) {
       startHour: intNum(nd.startHour, parseHourLabel(nd.start, d.nightDim.startHour), 0, 23),
       endHour: intNum(nd.endHour, parseHourLabel(nd.end, d.nightDim.endHour), 0, 23)
     },
+    dinner: src.dinner === undefined ? d.dinner.slice() : strList(src.dinner, 14, 160),
     notes: typeof src.notes === 'string' ? src.notes.slice(0, 500) : d.notes
   };
 }

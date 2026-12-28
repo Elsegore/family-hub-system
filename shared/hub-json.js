@@ -122,6 +122,36 @@
       };
     });
     var generatedAt = opts.now != null ? new Date(opts.now).toISOString() : new Date().toISOString();
+    var dinnerLines = [];
+    try {
+      var meals = (state.meals && typeof state.meals === 'object') ? state.meals : {};
+      var daysObj = (meals.days && typeof meals.days === 'object') ? meals.days : {};
+      var baseNow = opts.now != null ? new Date(opts.now) : new Date();
+      for (var di=0; di<7; di++) {
+        var dd = new Date(baseNow.getFullYear(), baseNow.getMonth(), baseNow.getDate()+di);
+        var y = dd.getFullYear();
+        var mo = String(dd.getMonth()+1); if (mo.length<2) mo='0'+mo;
+        var da = String(dd.getDate()); if (da.length<2) da='0'+da;
+        var key = y+'-'+mo+'-'+da;
+        var day = daysObj[key] || {};
+        var label = dd.toLocaleDateString(undefined,{weekday:'short', month:'short', day:'numeric'});
+        if (di === 0) {
+          var b = day.breakfast ? String(day.breakfast).trim().slice(0,90) : '';
+          var l = day.lunch ? String(day.lunch).trim().slice(0,90) : '';
+          var dn = day.dinner ? String(day.dinner).trim().slice(0,90) : '';
+          var sn = day.snack ? String(day.snack).trim().slice(0,90) : '';
+          dinnerLines.push(label + ' (Today)');
+          dinnerLines.push('Breakfast: ' + (b || '—'));
+          dinnerLines.push('Lunch: ' + (l || '—'));
+          dinnerLines.push('Dinner: ' + (dn || '—'));
+          if (sn) dinnerLines.push('Snack: ' + sn);
+        } else {
+          var dinner = day && day.dinner ? String(day.dinner).trim().slice(0,120) : '';
+          if (dinner) dinnerLines.push(label + ': ' + dinner);
+          else if (di === 1) dinnerLines.push(label + ': No dinner planned');
+        }
+      }
+    } catch(e) { dinnerLines = []; }
 
     return {
       version: 1,
@@ -175,6 +205,7 @@
         startHour: parseHourLabel(nd.start, 21),
         endHour: parseHourLabel(nd.end, 7)
       },
+      dinner: dinnerLines,
       notes: hub.notes || ''
     };
   }
