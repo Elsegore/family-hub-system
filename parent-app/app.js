@@ -91,7 +91,13 @@ function render(){
     tab=b.dataset.tab; render();
     if (tab==='calendar' && calClient && calState.status!=='disabled' && calClient.isStale(60000)) calClient.refresh();
   }; });
-  ({home:viewHome,chores:viewChores,calendar:viewCalendar,rewards:viewRewards,tv:viewTv,family:viewFamily,child:viewChild})[tab]();
+  try {
+    ({home:viewHome,chores:viewChores,calendar:viewCalendar,rewards:viewRewards,tv:viewTv,family:viewFamily,child:viewChild})[tab]();
+  } catch(e) {
+    console.error('view error', e);
+    app.innerHTML = '<h1>Something went wrong</h1><div class="card"><div class="title">This page hit an error</div><div class="meta">'+esc((e&&e.message)||String(e))+'</div><button class="btn btn-soft" id="err-home">Go home</button></div>';
+    var eh=document.getElementById('err-home'); if(eh) eh.onclick=function(){ tab='home'; render(); };
+  }
   ensureTimerTick();
   renderModal();
 }
@@ -353,8 +359,16 @@ function viewHome(){
     toast(r.ok?'Sent back to Clara':r.error); save(); }; });
   document.getElementById('home-clara').onclick=function(){ childTab='home'; tab='child'; render(); };
   document.getElementById('go-tv').onclick=function(){tab='tv';render();};
-  document.getElementById('home-calendar').onclick=function(){ modal=null; tab='calendar'; render(); window.scrollTo(0,0);
-    if (calClient && calState.status!=='disabled' && calClient.isStale(60000)) calClient.refresh(); };
+  document.getElementById('home-calendar').onclick=function(){
+    try {
+      modal=null; tab='calendar'; render();
+      try { window.scrollTo(0,0); } catch(e2) {}
+      if (calClient && calState.status!=='disabled' && calClient.isStale(60000)) calClient.refresh();
+    } catch(e) {
+      toast('Calendar error: ' + ((e && e.message) || e));
+      console.error(e);
+    }
+  };
   document.getElementById('home-shopping').onclick=openShoppingModal;
   var ta=document.getElementById('timer-add'); if(ta) ta.onclick=function(){ openTimerModal(null); };
   app.querySelectorAll('[data-timer-edit]').forEach(function(b){ b.onclick=function(){ openTimerModal(b.dataset.timerEdit); }; });
