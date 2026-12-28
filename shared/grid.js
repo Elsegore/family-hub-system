@@ -17,6 +17,7 @@
     { id: 'todo', label: 'To-Do List', w: 3, h: 3 },
     { id: 'weather', label: 'Weather', w: 4, h: 3 },
     { id: 'dinner', label: 'Meal Plan', w: 4, h: 4 },
+    { id: 'locations', label: 'Phone Locations', w: 5, h: 4 },
     { id: 'countdown', label: 'Countdown', w: 3, h: 3 },
     { id: 'notes', label: 'Notes', w: 2, h: 3 }
   ];

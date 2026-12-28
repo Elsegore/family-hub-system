@@ -746,6 +746,28 @@ function savePantry(pantry){
   return col('state').doc('pantry').set(clean({ items: FH.normalizePantry(pantry), updatedAt: Date.now() }), { merge: false });
 }
 
+function saveLocation(loc){
+  if (!currentUser || !currentMember) return Promise.reject(new Error('Sign in first.'));
+  var uid = currentUser.uid;
+  var payload = {
+    uid: uid,
+    name: (currentMember.name || loc && loc.name || 'Family member'),
+    role: currentMember.role || '',
+    lat: Number(loc && loc.lat),
+    lon: Number(loc && loc.lon),
+    accuracy: Number(loc && loc.accuracy || 0),
+    updatedAt: Date.now(),
+    sharing: loc && loc.sharing !== false
+  };
+  if (!isFinite(payload.lat) || !isFinite(payload.lon)) return Promise.reject(new Error('Invalid location.'));
+  return col('locations').doc(uid).set(clean(payload), { merge: true });
+}
+
+function clearLocation(){
+  if (!currentUser) return Promise.reject(new Error('Sign in first.'));
+  return col('locations').doc(currentUser.uid).set(clean({ uid: currentUser.uid, sharing:false, updatedAt: Date.now(), clearedAt: Date.now() }), { merge: true });
+}
+
 /* Parent-only: upload a compressed photo to media-worker (Cloudflare KV).
    Returns { ok, url, key }. Used for theme backgrounds + slideshow photos. */
 function uploadMedia(blob, kind){

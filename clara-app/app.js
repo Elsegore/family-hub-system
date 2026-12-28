@@ -142,6 +142,28 @@ function renderLiveGate(){
   if(liveUser)document.getElementById('gate-out').onclick=function(){FB.signOut().catch(liveFail);};
 }
 var notifyStarted=false;
+var locShareTimer=null; var locSharing=false;
+function startLocationSharing(){
+  if(!navigator.geolocation){ toast('Location is not available on this device.'); return; }
+  locSharing=true; try{localStorage.setItem('fh_loc_share','1');}catch(e){}
+  toast('Location sharing on (updates while app is open)');
+  pushLocationOnce(); if(locShareTimer) clearInterval(locShareTimer); locShareTimer=setInterval(pushLocationOnce,5*60*1000); render();
+}
+function stopLocationSharing(){
+  locSharing=false; try{localStorage.removeItem('fh_loc_share');}catch(e){}
+  if(locShareTimer){ clearInterval(locShareTimer); locShareTimer=null; }
+  if(live && FB && FB.clearLocation) FB.clearLocation().catch(function(){});
+  toast('Location sharing off'); render();
+}
+function pushLocationOnce(){
+  if(!navigator.geolocation) return;
+  navigator.geolocation.getCurrentPosition(function(pos){
+    var c=pos.coords||{};
+    var payload={lat:c.latitude, lon:c.longitude, accuracy:c.accuracy||0, sharing:true, name:(state&&state.clara&&state.clara.name)?state.clara.name:'Clara'};
+    if(live && FB && FB.saveLocation){ FB.saveLocation(payload).catch(function(err){ console.warn('loc save failed', err); }); }
+  }, function(err){ console.warn('location error', err); toast('Could not get location. Check phone permission.'); }, {enableHighAccuracy:true, timeout:15000, maximumAge:60000});
+}
+function restoreLocationSharing(){ var on=false; try{on=localStorage.getItem('fh_loc_share')==='1';}catch(e){} if(on && !locSharing){ locSharing=true; if(locShareTimer) clearInterval(locShareTimer); locShareTimer=setInterval(pushLocationOnce,5*60*1000); pushLocationOnce(); } }
 function startNotify(){
   if(!live || !window.FamilyHubNotify) return;
   window.FamilyHubNotify.start({
@@ -173,7 +195,7 @@ function startLive(){
     onState:function(s){
       state=s;
       if(liveStage==='connecting'||liveStage==='loading')liveStage='ready';
-      if(liveStage==='ready' && !notifyStarted){ notifyStarted=true; startNotify(); }
+      if(liveStage==='ready' && !notifyStarted){ notifyStarted=true; startNotify(); restoreLocationSharing(); }
       render();
     },
     onError:function(msg){
@@ -402,12 +424,19 @@ function viewFamily(){
     '<div class="title">'+esc(m.name)+'</div><div class="meta">'+(m.role==='parent'?'Parent':'That\'s me!')+
     '</div></div></div></div>';
   }).join('')+'<div class="card"><div class="meta">Theme and background are set by Mom & Dad and show up here automatically ✨</div></div>'+
+  '<div class="card"><div class="title">Phone location sharing (TV map)</div><div class="meta">Opt-in. Shares this phone\'s location for the family TV map while the app is open.</div>'+
+  '<div class="row" style="margin-top:10px"><span class="pill">'+(locSharing?'Sharing ON':'Sharing OFF')+'</span></div>'+
+  '<div class="chips" style="margin-top:10px"><button class="btn '+(locSharing?'btn-soft':'btn-accent')+'" id="loc-share-start">Start sharing</button>'+
+  '<button class="btn btn-soft" id="loc-share-stop">Stop sharing</button><button class="btn btn-soft" id="loc-share-now">Update now</button></div></div>'+
   '<div class="card"><div class="meta">Updates arrive automatically when you reopen the app.</div>'+
   '<button class="btn btn-soft btn-sm" id="check-updates" style="margin-top:10px">Check for updates</button></div>'+
   (live?'<div class="card"><div class="meta">Signed in as '+esc((liveUser&&liveUser.email)||'')+' · live sync</div>'+
     '<button class="btn btn-soft" id="sign-out" style="margin-top:10px">Sign out</button></div>':'');
   var so=document.getElementById('sign-out');
   if(so)so.onclick=signOutNow;
+  var ls=document.getElementById('loc-share-start'); if(ls) ls.onclick=startLocationSharing;
+  var lx=document.getElementById('loc-share-stop'); if(lx) lx.onclick=stopLocationSharing;
+  var ln=document.getElementById('loc-share-now'); if(ln) ln.onclick=function(){ pushLocationOnce(); toast('Updating location...'); };
   var cu=document.getElementById('check-updates');
   if(cu)cu.onclick=function(){
     var U=window.FamilyHubUpdater;

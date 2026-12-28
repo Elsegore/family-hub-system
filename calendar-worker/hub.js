@@ -49,12 +49,15 @@ export const DEFAULT_SNAPSHOT = {
   slideshow: { enabled: true, secondsPerPhoto: 8 },
   nightDim: { enabled: true, start: '9:00 PM', end: '7:00 AM', startHour: 21, endHour: 7 },
   dinner: [],
+  locations: [],
+  locationMarkers: [],
+  locationMapUrl: '',
   notes: 'Back to school Jan 4'
 };
 
 const ROKU_COLOR = /^0x[0-9A-Fa-f]{8}$/;
-const WIDGET_NAMES = ['calendar', 'planner', 'chores', 'weather', 'shopping', 'todo', 'stars', 'countdown', 'dinner', 'photos', 'clock', 'notes'];
-const GRID_SIZES = { calendar: [5, 4], planner: [5, 5], chores: [5, 4], weather: [4, 3], clock: [3, 2], stars: [2, 2], shopping: [3, 3], todo: [3, 3], countdown: [3, 3], dinner: [4, 4], notes: [2, 3] };
+const WIDGET_NAMES = ['calendar', 'planner', 'chores', 'weather', 'shopping', 'todo', 'stars', 'countdown', 'dinner', 'locations', 'photos', 'clock', 'notes'];
+const GRID_SIZES = { calendar: [5, 4], planner: [5, 5], chores: [5, 4], weather: [4, 3], clock: [3, 2], stars: [2, 2], shopping: [3, 3], todo: [3, 3], countdown: [3, 3], dinner: [4, 4], locations: [5, 4], notes: [2, 3] };
 const PAGE_TYPES = ['widgets', 'slideshow', 'night'];
 
 function isObj(v) { return !!v && typeof v === 'object' && !Array.isArray(v); }
@@ -344,6 +347,19 @@ export function sanitizeHubSnapshot(raw) {
       endHour: intNum(nd.endHour, parseHourLabel(nd.end, d.nightDim.endHour), 0, 23)
     },
     dinner: src.dinner === undefined ? d.dinner.slice() : strList(src.dinner, 14, 160),
+    locations: src.locations === undefined ? d.locations.slice() : strList(src.locations, 20, 180),
+    locationMarkers: (function(v){
+      const out=[]; if(!Array.isArray(v)) return out;
+      for (const m of v){
+        if(!isObj(m) || out.length>=10) continue;
+        const lat = num(m.lat, null, -90, 90);
+        const lon = num(m.lon, null, -180, 180);
+        if(!isFinite(lat) || !isFinite(lon)) continue;
+        out.push({ name: cleanTimerText(m.name, 40) || 'Family', lat, lon, updatedAt: intNum(m.updatedAt, 0, 0, 9999999999999), ageLabel: cleanTimerText(m.ageLabel, 30) });
+      }
+      return out;
+    })(src.locationMarkers),
+    locationMapUrl: httpUrl(src.locationMapUrl),
     notes: typeof src.notes === 'string' ? src.notes.slice(0, 500) : d.notes
   };
 }

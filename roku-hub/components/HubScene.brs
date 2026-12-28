@@ -485,6 +485,20 @@ sub drawWidget(c as object, e as object, cw as integer, ch as integer, theme as 
     c.body.width = cw - 28
     c.body.height = ch - 48
     c.body.text = joinLines(lines)
+
+    if e.widget = "locations" and m.data.locationMapUrl <> invalid and m.data.locationMapUrl <> "" then
+        c.map.visible = true
+        c.map.translation = [cx + 10, cy + 40]
+        c.map.width = cw - 20
+        c.map.height = ch - 90
+        c.map.uri = m.data.locationMapUrl
+        c.body.translation = [14, ch - 44]
+        c.body.height = 40
+        c.body.font = "font:SmallSystemFont"
+    else if e.widget = "locations" then
+        c.map.visible = false
+        c.map.uri = ""
+    end if
 end sub
 
 function maxLinesFor(h as integer) as integer
@@ -668,6 +682,23 @@ function widgetText(k as string) as object
             end for
             oneLine = dn[0]
         end if
+    else if k = "locations" then
+        head = "FAMILY LOCATIONS"
+        locs = m.data.locations
+        if locs = invalid then locs = []
+        if locs.count() = 0 then
+            lines.push("No phone locations shared yet")
+            lines.push("Turn on sharing in the app")
+            oneLine = "No locations shared"
+        else
+            shown = 0
+            for each loc in locs
+                if shown >= 3 then exit for
+                lines.push(loc)
+                shown = shown + 1
+            end for
+            oneLine = locs[0]
+        end if
     else if k = "stars" then
         head = "CLARA'S STARS"
         s = starsLine(m.data.claraStars)
@@ -833,7 +864,7 @@ end sub
 function gridId(v as dynamic) as string
     if type(v) <> "String" then return ""
     k = LCase(v)
-    if k = "calendar" or k = "planner" or k = "chores" or k = "shopping" or k = "todo" or k = "stars" or k = "notes" or k = "clock" or k = "countdown" or k = "weather" or k = "dinner" then return k
+    if k = "calendar" or k = "planner" or k = "chores" or k = "shopping" or k = "todo" or k = "stars" or k = "notes" or k = "clock" or k = "countdown" or k = "weather" or k = "dinner" or k = "locations" then return k
     return ""
 end function
 
@@ -848,6 +879,7 @@ function gridSize(k as string) as object
     if k = "todo" then return [3, 3]
     if k = "countdown" then return [3, 3]
     if k = "dinner" then return [4, 4]
+    if k = "locations" then return [5, 4]
     if k = "notes" then return [2, 3]
     return [2, 2]
 end function
@@ -1073,6 +1105,9 @@ function normalizeData(raw as object) as object
     d.shopping = []
     d.todo = []
     d.dinner = []
+    d.locations = []
+    d.locationMarkers = []
+    d.locationMapUrl = ""
     d.timers = []
     d.photos = []
     d.weather = { label: "", lat: invalid, lon: invalid, units: "fahrenheit" }
@@ -1088,6 +1123,8 @@ function normalizeData(raw as object) as object
         d.todo = d.shopping
     end if
     if raw.dinner <> invalid then d.dinner = strList(raw.dinner, 14)
+    if raw.locations <> invalid then d.locations = strList(raw.locations, 20)
+    if type(raw.locationMapUrl) = "String" then d.locationMapUrl = raw.locationMapUrl
     if raw.timers <> invalid then d.timers = sanitizeTimersRoku(raw.timers)
     if type(raw.notes) = "String" then d.notes = raw.notes
     if type(raw.weather) = "roAssociativeArray" then d.weather = sanitizeWeather(raw.weather)

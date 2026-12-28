@@ -122,6 +122,38 @@
       };
     });
     var generatedAt = opts.now != null ? new Date(opts.now).toISOString() : new Date().toISOString();
+    var locationLines = [];
+    var locationMarkers = [];
+    try {
+      var locs = Array.isArray(state.locations) ? state.locations : [];
+      locs.forEach(function(loc){
+        if(!loc || typeof loc!=='object') return;
+        if(loc.sharing === false) return;
+        var lat = Number(loc.lat), lon = Number(loc.lon);
+        if(!isFinite(lat) || !isFinite(lon)) return;
+        if(lat < -90 || lat > 90 || lon < -180 || lon > 180) return;
+        var name = String(loc.name || 'Family').trim().slice(0,40) || 'Family';
+        var updatedAt = Number(loc.updatedAt || 0);
+        var ageMin = updatedAt ? Math.max(0, Math.round((Date.now() - updatedAt)/60000)) : null;
+        var ageLabel = ageMin==null ? '' : (ageMin < 1 ? 'just now' : (ageMin < 60 ? ageMin+' min ago' : (Math.round(ageMin/60)+' hr ago')));
+        var line = name + (ageLabel ? ' — ' + ageLabel : '') + ' (' + lat.toFixed(4) + ', ' + lon.toFixed(4) + ')';
+        locationLines.push(line);
+        locationMarkers.push({ name:name, lat:lat, lon:lon, updatedAt:updatedAt || 0, ageLabel:ageLabel });
+      });
+    } catch(e) { locationLines=[]; locationMarkers=[]; }
+    var mapUrl = '';
+    try {
+      if(locationMarkers.length){
+        var centerLat = locationMarkers.reduce(function(a,m){return a+m.lat;},0)/locationMarkers.length;
+        var centerLon = locationMarkers.reduce(function(a,m){return a+m.lon;},0)/locationMarkers.length;
+        var markers = locationMarkers.map(function(m,i){
+          var colors = ['ol-marker-blue','ol-marker-red','ol-marker-green','ol-marker-gold'];
+          return m.lat.toFixed(5)+','+m.lon.toFixed(5)+','+colors[i%colors.length];
+        }).join('|');
+        mapUrl = 'https://staticmap.openstreetmap.de/staticmap.php?center='+centerLat.toFixed(5)+','+centerLon.toFixed(5)+'&zoom=12&size=640x360&maptype=mapnik&markers='+encodeURIComponent(markers);
+      }
+    } catch(e) { mapUrl=''; }
+
     var dinnerLines = [];
     try {
       var meals = (state.meals && typeof state.meals === 'object') ? state.meals : {};
@@ -206,6 +238,9 @@
         endHour: parseHourLabel(nd.end, 7)
       },
       dinner: dinnerLines,
+      locations: locationLines,
+      locationMarkers: locationMarkers.slice(0,10).map(function(m){ return {name:m.name, lat:m.lat, lon:m.lon, updatedAt:m.updatedAt, ageLabel:m.ageLabel}; }),
+      locationMapUrl: mapUrl,
       notes: hub.notes || ''
     };
   }

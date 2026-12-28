@@ -150,9 +150,9 @@ try {
   check('hub sanitize: empty pages fall back to starter pages', emptyPages.pages.length === 3 && emptyPages.currentPageId === 'main');
 
   /* ---------- 1b. 10x7 grid layout: helpers + sanitizer ---------- */
-  check('grid: 10 cols x 7 rows, supported widgets incl planner/todo/weather/dinner, default main layout full-screen with clock + stars + countdown',
+  check('grid: 10 cols x 7 rows, supported widgets incl planner/todo/weather/dinner/locations, default main layout full-screen with clock + stars + countdown',
     GRID.COLS === 10 && GRID.ROWS === 7 &&
-    GRID.CATALOG.map(c => c.id).join(',') === 'calendar,planner,chores,clock,stars,shopping,todo,weather,dinner,countdown,notes' &&
+    GRID.CATALOG.map(c => c.id).join(',') === 'calendar,planner,chores,clock,stars,shopping,todo,weather,dinner,locations,countdown,notes' &&
     GRID.DEFAULT_MAIN_LAYOUT.length === 7 &&
     GRID.DEFAULT_MAIN_LAYOUT.every(e => e.col >= 0 && e.row >= 0 && e.col + e.w <= 10 && e.row + e.h <= 7) &&
     GRID.DEFAULT_MAIN_LAYOUT.some(e => e.widget === 'clock') && GRID.DEFAULT_MAIN_LAYOUT.some(e => e.widget === 'stars') &&

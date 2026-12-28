@@ -25,6 +25,8 @@ var calClient = CAL ? CAL.createClient({ onChange: function(st){
 }}) : null;
 var tvTimer = null, tvLastJson = '';
 var tvSelected = null, tvEditPage = null;
+var locShareTimer = null;
+var locSharing = false;
 var calendarView = 'month'; // month | week | planner
 var calendarCursor = new Date();
 var timerTick = null;
@@ -209,7 +211,7 @@ function startLive(){
           });
       }
       publishTv();
-      if(liveStage==='ready' && !notifyStarted){ notifyStarted=true; startNotify(); }
+      if(liveStage==='ready' && !notifyStarted){ notifyStarted=true; startNotify(); restoreLocationSharing(); }
       render();
     },
     onError: function(msg){
@@ -1174,6 +1176,41 @@ function viewTv(){
   };
 }
 
+function startLocationSharing(){
+  if(!navigator.geolocation){ toast('Location is not available on this device.'); return; }
+  locSharing = true;
+  try { localStorage.setItem('fh_loc_share','1'); } catch(e){}
+  toast('Location sharing on (updates while app is open)');
+  pushLocationOnce();
+  if(locShareTimer) clearInterval(locShareTimer);
+  locShareTimer = setInterval(pushLocationOnce, 5 * 60 * 1000);
+  render();
+}
+function stopLocationSharing(){
+  locSharing = false;
+  try { localStorage.removeItem('fh_loc_share'); } catch(e){}
+  if(locShareTimer){ clearInterval(locShareTimer); locShareTimer=null; }
+  if(live && FB && FB.clearLocation) FB.clearLocation().catch(function(){});
+  toast('Location sharing off');
+  render();
+}
+function pushLocationOnce(){
+  if(!navigator.geolocation) return;
+  navigator.geolocation.getCurrentPosition(function(pos){
+    var c = pos.coords || {};
+    var payload = { lat:c.latitude, lon:c.longitude, accuracy:c.accuracy||0, sharing:true, name: (myName ? myName() : 'Family') };
+    if(live && FB && FB.saveLocation){
+      FB.saveLocation(payload).catch(function(err){ console.warn('loc save failed', err); });
+    } else {
+      try { localStorage.setItem('fh_loc_demo', JSON.stringify(payload)); } catch(e){}
+    }
+  }, function(err){ console.warn('location error', err); toast('Could not get location. Check phone permission.'); }, { enableHighAccuracy:true, timeout:15000, maximumAge:60000 });
+}
+function restoreLocationSharing(){
+  var on = false; try { on = localStorage.getItem('fh_loc_share')==='1'; } catch(e){}
+  if(on && !locSharing){ locSharing=true; if(locShareTimer) clearInterval(locShareTimer); locShareTimer=setInterval(pushLocationOnce, 5*60*1000); pushLocationOnce(); }
+}
+
 function detectTz(){
   try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch(e){ return ''; }
 }
@@ -1280,6 +1317,14 @@ function viewFamily(){
    'Native app updates show an Update available banner and install with one tap.</div>'+
    '<button class="btn btn-soft" id="check-updates" style="margin-top:10px">Check for updates</button></div>'+
    notifyCard()+
+   '<div class="card"><div class="title">Phone location sharing (TV map)</div>'+
+   '<div class="meta">Opt-in. Shares this phone\'s GPS location to the family (for the Roku TV map) while the app is open. Updates every 5 minutes.</div>'+
+   '<div class="row" style="margin-top:10px"><span class="pill">'+(locSharing?'Sharing ON':'Sharing OFF')+'</span></div>'+
+   '<div class="chips" style="margin-top:10px">'+
+   '<button class="btn '+(locSharing?'btn-soft':'btn-accent')+'" id="loc-share-start">Start sharing</button>'+
+   '<button class="btn btn-soft" id="loc-share-stop">Stop sharing</button>'+
+   '<button class="btn btn-soft" id="loc-share-now">Update now</button>'+
+   '</div></div>'+
    state.members.map(function(m){
      return '<div class="card"><div class="row"><div class="chip">'+esc(m.avatar)+'</div><div class="grow">'+
      '<div class="title">'+esc(m.name)+'</div><div class="meta">Role: '+esc(m.role)+'</div></div>'+
@@ -1392,6 +1437,9 @@ function viewFamily(){
     state.theme=theme;
     toast('Theme applied everywhere ✓'); save(); };
   wireNotifications();
+  var ls=document.getElementById('loc-share-start'); if(ls) ls.onclick=startLocationSharing;
+  var lx=document.getElementById('loc-share-stop'); if(lx) lx.onclick=stopLocationSharing;
+  var ln=document.getElementById('loc-share-now'); if(ln) ln.onclick=function(){ pushLocationOnce(); toast('Updating location...'); };
   var resetBtn=document.getElementById('theme-reset');
   if(resetBtn) resetBtn.onclick=function(){ state=FH.resetDemo(); FH.saveState(state); toast('Demo reset'); render(); };
   var checkBtn=document.getElementById('check-updates');
