@@ -622,7 +622,7 @@
     suggestPresetKey:suggestPresetKey,
     CHORE_ICONS:CHORE_ICONS, REWARD_ICONS:REWARD_ICONS, TIMER_ICONS:TIMER_ICONS,
     defaultTimers:defaultTimers, normalizeTimers:normalizeTimers, addTimer:addTimer,
-    updateTimer:updateTimer, deleteTimer:deleteTimer, timerRemaining:timerRemaining, formatTimer:formatTimer,
+    updateTimer:updateTimer, deleteTimer:deleteTimer, timerRemaining:timerRemaining, formatTimer:formatTimer, formatTargetLabel:formatTargetLabel,
     memberById:memberById, isParent:isParent, canApprove:canApprove, canEditTheme:canEditTheme,
     canControlTv:canControlTv, canSubmitChore:canSubmitChore, submitChore:submitChore,
     approveSubmission:approveSubmission, sendBackSubmission:sendBackSubmission,
