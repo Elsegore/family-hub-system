@@ -20,6 +20,10 @@ families/{familyId}        { name }   // optional; falls back to FAMILY_NAME in 
                          Custom countdown timers (Home + TV countdown widget).
                          targetAt is an ISO UTC instant; display is local on device/TV.
                          No dollar values.
+  state/meals          { days: { "YYYY-MM-DD": { breakfast,lunch,dinner,snack,note } } }
+                         Parent meal planner (day-by-day). Sparse: only days with content.
+  state/pantry         { items:[{id,name,qty,expiresOn,category,note}], updatedAt }
+                         Pantry inventory with expiration dates.
   state/tv             { json: "<TV-safe snapshot JSON>", updatedAt, version: 1 }
                        Parent app publishes (debounced) whenever display state changes;
                        public read (so the Worker /hub.json can fetch it), parent write.

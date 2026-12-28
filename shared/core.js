@@ -339,6 +339,120 @@
     }
   }
 
+  function cleanText(v, max){ return String(v==null?'':v).replace(/[\s\u0000-\u001f]+/g,' ').trim().slice(0, max||120); }
+  function ymdLocal(d){ var x=new Date(d.getFullYear(), d.getMonth(), d.getDate()); return x.getFullYear()+'-'+pad2(x.getMonth()+1)+'-'+pad2(x.getDate()); }
+  function addDaysYmd(ymd, n){
+    var m=String(ymd||'').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    var d=m?new Date(Number(m[1]), Number(m[2])-1, Number(m[3])):new Date();
+    d.setDate(d.getDate()+Number(n||0));
+    return ymdLocal(d);
+  }
+  function mealDays(startYmd, count){
+    var out=[]; var total=Math.max(1, Math.min(120, Number(count||60)));
+    for(var i=0;i<total;i++) out.push(addDaysYmd(startYmd, i));
+    return out;
+  }
+  function emptyMealDay(){ return { breakfast:'', lunch:'', dinner:'', snack:'', note:'' }; }
+  function normalizeMealDay(v){
+    var src = v && typeof v==='object' ? v : {};
+    return {
+      breakfast: cleanText(src.breakfast, 120),
+      lunch: cleanText(src.lunch, 120),
+      dinner: cleanText(src.dinner, 120),
+      snack: cleanText(src.snack, 120),
+      note: cleanText(src.note, 160)
+    };
+  }
+  function normalizeMeals(v){
+    var src = v && typeof v==='object' ? v : {};
+    var daysSrc = (src.days && typeof src.days==='object') ? src.days : src;
+    var out = { days:{} };
+    Object.keys(daysSrc||{}).forEach(function(k){
+      if(!/^(\d{4})-(\d{2})-(\d{2})$/.test(k)) return;
+      var day = normalizeMealDay(daysSrc[k]);
+      if(day.breakfast||day.lunch||day.dinner||day.snack||day.note) out.days[k]=day;
+    });
+    return out;
+  }
+  function setMealDay(state, ymd, patch){
+    if(!state) return {ok:false,error:'No state.'};
+    if(!/^(\d{4})-(\d{2})-(\d{2})$/.test(String(ymd||''))) return {ok:false,error:'Invalid day.'};
+    var meals = normalizeMeals(state.meals);
+    var cur = meals.days[ymd] || emptyMealDay();
+    var next = normalizeMealDay(Object.assign({}, cur, patch||{}));
+    if(next.breakfast||next.lunch||next.dinner||next.snack||next.note) meals.days[ymd]=next;
+    else delete meals.days[ymd];
+    state.meals = meals;
+    return {ok:true, day: meals.days[ymd] || emptyMealDay()};
+  }
+
+  function normalizePantry(v){
+    var list = Array.isArray(v) ? v : (v && Array.isArray(v.items) ? v.items : []);
+    var out=[];
+    var seen={};
+    list.forEach(function(item){
+      if(!item || typeof item!=='object') return;
+      var name = cleanText(item.name, 80);
+      if(!name) return;
+      var id = String(item.id || ('pantry-' + Math.random().toString(36).slice(2,10))).replace(/[^A-Za-z0-9_-]/g,'').slice(0,60);
+      if(!id || seen[id]) id = 'pantry-' + Math.random().toString(36).slice(2,10);
+      seen[id]=true;
+      var qty = cleanText(item.qty, 40);
+      var expiresOn = String(item.expiresOn || '').slice(0,10);
+      if(!/^(\d{4})-(\d{2})-(\d{2})$/.test(expiresOn)) expiresOn='';
+      out.push({ id:id, name:name, qty:qty, expiresOn:expiresOn, category: cleanText(item.category, 40), note: cleanText(item.note, 120) });
+    });
+    return out.slice(0,300);
+  }
+  function addPantryItem(state, item, nowMs){
+    if(!state) return {ok:false,error:'No state.'};
+    var pantry = normalizePantry(state.pantry);
+    var name = cleanText(item && item.name, 80);
+    if(!name) return {ok:false,error:'Name the pantry item.'};
+    var expiresOn = String(item && item.expiresOn || '').slice(0,10);
+    if(expiresOn && !/^(\d{4})-(\d{2})-(\d{2})$/.test(expiresOn)) return {ok:false,error:'Use a valid expiration date.'};
+    var id = 'pantry-' + (nowMs || Date.now()).toString(36) + '-' + Math.random().toString(36).slice(2,7);
+    pantry.push({ id:id, name:name, qty: cleanText(item&&item.qty,40), expiresOn:expiresOn, category: cleanText(item&&item.category,40), note: cleanText(item&&item.note,120) });
+    state.pantry = normalizePantry(pantry);
+    return {ok:true, id:id};
+  }
+  function updatePantryItem(state, id, patch){
+    if(!state) return {ok:false,error:'No state.'};
+    var pantry = normalizePantry(state.pantry);
+    var idx = pantry.findIndex(function(p){ return p.id===id; });
+    if(idx<0) return {ok:false,error:'Item not found.'};
+    var next = Object.assign({}, pantry[idx], patch||{});
+    next.name = cleanText(next.name,80);
+    if(!next.name) return {ok:false,error:'Name the pantry item.'};
+    next.qty = cleanText(next.qty,40);
+    next.category = cleanText(next.category,40);
+    next.note = cleanText(next.note,120);
+    next.expiresOn = String(next.expiresOn||'').slice(0,10);
+    if(next.expiresOn && !/^(\d{4})-(\d{2})-(\d{2})$/.test(next.expiresOn)) return {ok:false,error:'Use a valid expiration date.'};
+    pantry[idx]=next;
+    state.pantry = normalizePantry(pantry);
+    return {ok:true};
+  }
+  function deletePantryItem(state, id){
+    if(!state) return {ok:false,error:'No state.'};
+    var pantry = normalizePantry(state.pantry);
+    var before = pantry.length;
+    pantry = pantry.filter(function(p){ return p.id!==id; });
+    state.pantry = pantry;
+    return pantry.length<before ? {ok:true} : {ok:false,error:'Item not found.'};
+  }
+  function pantryStatus(expiresOn, todayYmd){
+    if(!expiresOn || !/^(\d{4})-(\d{2})-(\d{2})$/.test(expiresOn)) return 'none';
+    var t = todayYmd || ymdLocal(new Date());
+    if(expiresOn < t) return 'expired';
+    // within 3 days
+    var d0 = new Date(Number(t.slice(0,4)), Number(t.slice(5,7))-1, Number(t.slice(8,10)));
+    var d1 = new Date(Number(expiresOn.slice(0,4)), Number(expiresOn.slice(5,7))-1, Number(expiresOn.slice(8,10)));
+    var diff = Math.round((d1-d0)/86400000);
+    if(diff <= 3) return 'soon';
+    return 'ok';
+  }
+
   function seedState() {
     return {
       version: 1,
@@ -353,6 +467,8 @@
       shop: { priceOverrides: {}, hidden: [] },
       notifications: defaultNotificationSettings(),
       timers: defaultTimers(),
+    meals: { days: {} },
+    pantry: [],
       chores: [
         { id:'brush-teeth', title:'Brush teeth before bed', icon:'🪥', stars:3, schedule:'Every day', days:[0,1,2,3,4,5,6], dueTime:'8:45 PM', assignee:'clara', active:true, addedBy:'Dad' },
         { id:'dishes', title:'Dishes', icon:'🧽', stars:5, schedule:'Every day', days:[0,1,2,3,4,5,6], dueTime:'7:00 PM', assignee:'clara', active:true, addedBy:'Dad' },

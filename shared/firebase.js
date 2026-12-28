@@ -734,6 +734,18 @@ function saveTimers(timers){
   }));
 }
 
+function saveMeals(meals){
+  var e = roleError(['parent'], 'Only a parent can change the meal plan.');
+  if (e) return Promise.reject(e);
+  return col('state').doc('meals').set(clean(FH.normalizeMeals(meals)), { merge: false });
+}
+
+function savePantry(pantry){
+  var e = roleError(['parent'], 'Only a parent can change the pantry.');
+  if (e) return Promise.reject(e);
+  return col('state').doc('pantry').set(clean({ items: FH.normalizePantry(pantry), updatedAt: Date.now() }), { merge: false });
+}
+
 /* Parent-only: upload a compressed photo to media-worker (Cloudflare KV).
    Returns { ok, url, key }. Used for theme backgrounds + slideshow photos. */
 function uploadMedia(blob, kind){

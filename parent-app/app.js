@@ -14,7 +14,7 @@ var chosenStars = {};            // submissionId -> stars picked
 var liveStage = live ? 'loading' : 'demo'; // loading|signin|connecting|ready|denied|nomember|error
 var liveUser = null, liveMember = null, liveError = '', seedTried = false;
 var TABS = [['home','🏠','Home'],['chores','🧹','Chores'],
-  ['rewards','🎁','Rewards'],['tv','📺','TV'],['family','👨‍👩‍👧','Family']];
+  ['rewards','🎁','Rewards'],['tv','📺','TV'],['family','👨‍👩‍👧','Family'],['meals','🍽️','Meals']];
 var app = document.getElementById('app'), nav = document.getElementById('nav');
 var CAL = window.FamilyHubCalendar || null;
 var HUBJ = window.FamilyHubJson || null;
@@ -92,7 +92,7 @@ function render(){
     if (tab==='calendar' && calClient && calState.status!=='disabled' && calClient.isStale(60000)) calClient.refresh();
   }; });
   try {
-    ({home:viewHome,chores:viewChores,calendar:viewCalendar,rewards:viewRewards,tv:viewTv,family:viewFamily,child:viewChild})[tab]();
+    ({home:viewHome,chores:viewChores,calendar:viewCalendar,rewards:viewRewards,tv:viewTv,family:viewFamily,child:viewChild,meals:viewMeals})[tab]();
   } catch(e) {
     console.error('view error', e);
     app.innerHTML = '<h1>Something went wrong</h1><div class="card"><div class="title">This page hit an error</div><div class="meta">'+esc((e&&e.message)||String(e))+'</div><button class="btn btn-soft" id="err-home">Go home</button></div>';
@@ -165,7 +165,7 @@ function startNotify(){
   if(!live || !window.FamilyHubNotify) return;
   window.FamilyHubNotify.start({
     onTap: function(t){
-      var ok = ['home','chores','calendar','rewards','tv','family','child'];
+      var ok = ['home','chores','calendar','rewards','tv','family','child','meals'];
       tab = ok.indexOf(t) >= 0 ? t : 'home';
       if (tab === 'child') childTab = 'home';
       render();
@@ -316,18 +316,11 @@ function viewHome(){
    '<div class="stat"><div class="num">'+state.clara.stars+'</div><div class="lbl">⭐ Clara stars</div></div></div>'+
    '<div class="row" style="margin-top:14px;flex-wrap:wrap">'+
    '<button class="btn btn-soft btn-sm" id="home-calendar">📅 Calendar</button>'+
-   '<button class="btn btn-soft btn-sm" id="home-shopping">🛒 Shopping list</button>'+
+   '<button class="btn btn-soft btn-sm" id="home-meals">🍽️ Meal planner</button>'+
    '</div>'+
    '<h2>Countdowns</h2>'+
    (timers.length ? timers.map(timerCard).join('') : '<div class="card"><div class="meta">No countdowns yet. Add one for birthdays, trips, school events, or holidays.</div></div>')+
    (isParent()?'<button class="btn btn-soft" id="timer-add">+ Add countdown</button>':'')+
-   '<h2>Shopping / to-do list</h2><div class="card">'+
-   ((state.hub.shopping||[]).length ? (state.hub.shopping||[]).map(function(s,i){
-     return '<div class="row" style="margin:8px 0"><div class="grow title">'+esc(s)+'</div>'+
-     '<button class="btn btn-soft btn-sm" data-home-shop-del="'+i+'">Done</button></div>';
-   }).join('') : '<div class="meta">Nothing on the list.</div>')+
-   '<div class="row" style="margin-top:10px"><input id="home-shop-add" placeholder="Add item..." style="margin:0">'+
-   '<button class="btn btn-soft btn-sm" id="home-shop-btn">Add</button></div></div>'+
    (w.length?'<h2>Waiting to rate</h2>'+w.map(approvalCard).join(''):'')+
    '<h2>Today\'s chores</h2><div class="card"><div class="title">👧 Clara</div>'+
    today.map(function(c){
@@ -376,20 +369,9 @@ function viewHome(){
       console.error(e);
     }
   };
-  document.getElementById('home-shopping').onclick=openShoppingModal;
+  document.getElementById('home-meals').onclick=function(){ tab='meals'; render(); window.scrollTo(0,0); };
   var ta=document.getElementById('timer-add'); if(ta) ta.onclick=function(){ openTimerModal(null); };
   app.querySelectorAll('[data-timer-edit]').forEach(function(b){ b.onclick=function(){ openTimerModal(b.dataset.timerEdit); }; });
-  app.querySelectorAll('[data-home-shop-del]').forEach(function(b){ b.onclick=function(){
-    var i=Number(b.dataset.homeShopDel);
-    updateHub(function(h){ if(Array.isArray(h.shopping)) h.shopping.splice(i,1); });
-  }; });
-  var hsb=document.getElementById('home-shop-btn');
-  if(hsb) hsb.onclick=function(){
-    var inp=document.getElementById('home-shop-add'); var v=inp?inp.value.trim():''; if(!v) return;
-    updateHub(function(h){ if(!Array.isArray(h.shopping)) h.shopping=[]; h.shopping.push(v); });
-  };
-  var hsi=document.getElementById('home-shop-add');
-  if(hsi) hsi.onkeydown=function(e){ if(e.key==='Enter'){ e.preventDefault(); var b=document.getElementById('home-shop-btn'); if(b) b.click(); } };
 }
 
 function viewChild(){
@@ -879,6 +861,156 @@ function resizeImageFile(file, maxW, maxH, quality){
   });
 }
 
+
+var mealSaveTimer = null;
+function scheduleSaveMeals(){
+  if(mealSaveTimer) clearTimeout(mealSaveTimer);
+  mealSaveTimer = setTimeout(function(){
+    mealSaveTimer = null;
+    if(!state) return;
+    var meals = FH.normalizeMeals(state.meals);
+    if(live){ FB.saveMeals(meals).catch(liveFail); }
+    else { state.meals = meals; FH.saveState(state); }
+  }, 500);
+}
+function scheduleSavePantry(){
+  var pantry = FH.normalizePantry(state.pantry);
+  if(live){ FB.savePantry(pantry).catch(liveFail); }
+  else { state.pantry = pantry; FH.saveState(state); }
+}
+
+function viewMeals(){
+  var today = FH.ymdLocal(new Date());
+  if(!state.meals) state.meals = {days:{}};
+  if(!Array.isArray(state.pantry)) state.pantry = [];
+  var start = viewMeals._start || today;
+  var showDays = viewMeals._showDays || 14;
+  var days = FH.mealDays(start, 60);
+  var visible = days.slice(0, showDays);
+  var pantry = FH.normalizePantry(state.pantry).slice().sort(function(a,b){
+    var ea=a.expiresOn||'9999-99-99', eb=b.expiresOn||'9999-99-99';
+    if(ea!==eb) return ea<eb?-1:1;
+    return (a.name||'').localeCompare(b.name||'');
+  });
+  var shopping = (state.hub && state.hub.shopping) || [];
+
+  function mealCard(ymd){
+    var d = new Date(Number(ymd.slice(0,4)), Number(ymd.slice(5,7))-1, Number(ymd.slice(8,10)));
+    var label = d.toLocaleDateString(undefined,{weekday:'short', month:'short', day:'numeric'});
+    var m = (state.meals.days && state.meals.days[ymd]) || FH.emptyMealDay();
+    var isToday = ymd===today;
+    return '<div class="card" style="'+(isToday?'border:2px solid var(--gold);':'')+'">'+
+      '<div class="row"><div class="grow"><div class="title">'+esc(label)+(isToday?' <span class="pill">Today</span>':'')+'</div>'+
+      '<div class="meta">'+esc(ymd)+'</div></div></div>'+
+      '<label>Breakfast</label><input data-meal="'+esc(ymd)+'" data-meal-field="breakfast" value="'+esc(m.breakfast||'')+'" placeholder="Breakfast">'+
+      '<label>Lunch</label><input data-meal="'+esc(ymd)+'" data-meal-field="lunch" value="'+esc(m.lunch||'')+'" placeholder="Lunch">'+
+      '<label>Dinner</label><input data-meal="'+esc(ymd)+'" data-meal-field="dinner" value="'+esc(m.dinner||'')+'" placeholder="Dinner">'+
+      '<label>Snack / notes</label><input data-meal="'+esc(ymd)+'" data-meal-field="snack" value="'+esc(m.snack||'')+'" placeholder="Snack">'+
+      '<label>Note</label><input data-meal="'+esc(ymd)+'" data-meal-field="note" value="'+esc(m.note||'')+'" placeholder="Notes for the day">'+
+      '</div>';
+  }
+
+  app.innerHTML = '<h1>Meals & Pantry</h1><p class="sub">Plan meals day by day, track pantry expiration dates, and manage the shopping list.</p>'+
+    '<div class="row" style="margin:8px 0;flex-wrap:wrap">'+
+      '<button class="btn btn-soft btn-sm" id="meals-prev">← Earlier</button>'+
+      '<button class="btn btn-soft btn-sm" id="meals-today">Today</button>'+
+      '<button class="btn btn-soft btn-sm" id="meals-next">Later →</button>'+
+      '<button class="btn btn-soft btn-sm" id="meals-more">Show more days</button>'+
+    '</div>'+
+    '<h2>Meal planner (60 days)</h2>'+
+    '<div class="meta" style="margin-bottom:8px">Showing '+visible.length+' of 60 days starting '+esc(start)+'. Changes save automatically.</div>'+
+    visible.map(mealCard).join('')+
+    (showDays < 60 ? '<button class="btn btn-soft" id="meals-more2">Show more days</button>' : '')+
+
+    '<h2>Pantry inventory</h2>'+
+    '<div class="card"><div class="title">Add pantry item</div>'+
+      '<label>Item name</label><input id="pantry-name" placeholder="Milk, rice, chicken...">'+
+      '<div class="grid2"><div><label>Quantity</label><input id="pantry-qty" placeholder="2 boxes"></div>'+
+      '<div><label>Expires on</label><input id="pantry-exp" type="date"></div></div>'+
+      '<label>Category (optional)</label><input id="pantry-cat" placeholder="Fridge, freezer, pantry...">'+
+      '<button class="btn btn-accent" id="pantry-add">Add pantry item</button></div>'+
+    (pantry.length ? pantry.map(function(p){
+      var st = FH.pantryStatus(p.expiresOn, today);
+      var badge = st==='expired' ? '<span class="pill" style="background:#fde8ec;color:#c1121f">Expired</span>' :
+                  st==='soon' ? '<span class="pill" style="background:#fff7d6;color:#8a5a00">Expires soon</span>' :
+                  p.expiresOn ? '<span class="pill">OK</span>' : '';
+      return '<div class="card"><div class="row"><div class="grow"><div class="title">'+esc(p.name)+'</div>'+
+        '<div class="meta">'+(p.qty?esc(p.qty)+' · ':'')+(p.category?esc(p.category)+' · ':'')+(p.expiresOn?'Expires '+esc(p.expiresOn):'No expiration date')+'</div></div>'+badge+'</div>'+
+        '<div class="chips"><button class="btn btn-soft btn-sm" data-pantry-edit="'+esc(p.id)+'">Edit</button>'+
+        '<button class="btn btn-soft btn-sm" data-pantry-del="'+esc(p.id)+'">Delete</button></div></div>';
+    }).join('') : '<div class="card"><div class="meta">No pantry items yet.</div></div>')+
+
+    '<h2>Shopping / to-do list</h2><div class="card">'+
+    (shopping.length ? shopping.map(function(item,i){
+      return '<div class="row" style="margin:8px 0"><div class="grow title">'+esc(item)+'</div>'+
+        '<button class="btn btn-soft btn-sm" data-shop-del="'+i+'">Done</button></div>';
+    }).join('') : '<div class="meta">Nothing on the list.</div>')+
+    '<div class="row" style="margin-top:10px"><input id="shop-add" placeholder="Add item..." style="margin:0">'+
+    '<button class="btn btn-soft btn-sm" id="shop-add-btn">Add</button></div></div>';
+
+  // meal handlers
+  app.querySelectorAll('[data-meal]').forEach(function(inp){
+    inp.addEventListener('input', function(){
+      var ymd = inp.getAttribute('data-meal');
+      var field = inp.getAttribute('data-meal-field');
+      if(!ymd || !field) return;
+      if(!state.meals || !state.meals.days) state.meals = {days:{}};
+      var cur = state.meals.days[ymd] || FH.emptyMealDay();
+      cur[field] = inp.value;
+      FH.setMealDay(state, ymd, cur);
+      scheduleSaveMeals();
+    });
+  });
+  document.getElementById('meals-prev').onclick=function(){ viewMeals._start = FH.addDaysYmd(start, -14); render(); };
+  document.getElementById('meals-next').onclick=function(){ viewMeals._start = FH.addDaysYmd(start, 14); render(); };
+  document.getElementById('meals-today').onclick=function(){ viewMeals._start = today; viewMeals._showDays = 14; render(); };
+  document.getElementById('meals-more').onclick=function(){ viewMeals._showDays = Math.min(60, showDays + 14); render(); };
+  var more2=document.getElementById('meals-more2'); if(more2) more2.onclick=function(){ viewMeals._showDays = Math.min(60, showDays + 14); render(); };
+
+  // pantry handlers
+  document.getElementById('pantry-add').onclick=function(){
+    var name=document.getElementById('pantry-name').value;
+    var qty=document.getElementById('pantry-qty').value;
+    var exp=document.getElementById('pantry-exp').value;
+    var cat=document.getElementById('pantry-cat').value;
+    var r = FH.addPantryItem(state, {name:name, qty:qty, expiresOn:exp, category:cat}, Date.now());
+    if(!r.ok){ toast(r.error); return; }
+    scheduleSavePantry();
+    toast('Pantry item added');
+    render();
+  };
+  app.querySelectorAll('[data-pantry-del]').forEach(function(btn){
+    btn.onclick=function(){
+      var id = btn.getAttribute('data-pantry-del');
+      if(!confirm('Delete this pantry item?')) return;
+      var r = FH.deletePantryItem(state, id);
+      if(!r.ok){ toast(r.error); return; }
+      scheduleSavePantry();
+      render();
+    };
+  });
+  app.querySelectorAll('[data-pantry-edit]').forEach(function(btn){
+    btn.onclick=function(){
+      var id = btn.getAttribute('data-pantry-edit');
+      var item = (state.pantry||[]).find(function(p){ return p.id===id; });
+      if(!item) return;
+      modal = { kind:'pantry', id:id }; render();
+    };
+  });
+
+  // shopping handlers
+  app.querySelectorAll('[data-shop-del]').forEach(function(btn){
+    btn.onclick=function(){
+      var i = Number(btn.getAttribute('data-shop-del'));
+      updateHub(function(h){ if(Array.isArray(h.shopping)) h.shopping.splice(i,1); });
+    };
+  });
+  document.getElementById('shop-add-btn').onclick=function(){
+    var inp=document.getElementById('shop-add'); var v=inp?inp.value.trim():''; if(!v) return;
+    updateHub(function(h){ if(!Array.isArray(h.shopping)) h.shopping=[]; h.shopping.push(v); });
+  };
+  document.getElementById('shop-add').onkeydown=function(e){ if(e.key==='Enter'){ e.preventDefault(); document.getElementById('shop-add-btn').click(); } };
+}
 function viewTv(){
   var G=window.FamilyHubGrid;
   var pages=state.hub.pages;
@@ -1276,6 +1408,7 @@ function renderModal(){
   if(modal.kind==='chore') return renderChoreModal();
   if(modal.kind==='reward') return renderRewardModal();
   if(modal.kind==='shopping') return renderShoppingModal();
+  if(modal.kind==='pantry') return renderPantryModal();
   if(root) root.innerHTML='';
 }
 
@@ -1407,6 +1540,32 @@ function renderRewardModal(){
   };
 }
 
+
+function renderPantryModal(){
+  var item = (state.pantry||[]).find(function(p){ return p.id===modal.id; }) || {};
+  openModal('<div class="row"><div class="grow"><h2 style="margin:0">Edit pantry item</h2></div><button class="btn btn-soft btn-sm" id="pantry-edit-cancel">Close</button></div>'+
+    '<label>Item name</label><input id="pantry-edit-name" value="'+esc(item.name||'')+'">'+
+    '<div class="grid2"><div><label>Quantity</label><input id="pantry-edit-qty" value="'+esc(item.qty||'')+'"></div>'+
+    '<div><label>Expires on</label><input id="pantry-edit-exp" type="date" value="'+esc(item.expiresOn||'')+'"></div></div>'+
+    '<label>Category</label><input id="pantry-edit-cat" value="'+esc(item.category||'')+'">'+
+    '<label>Note</label><input id="pantry-edit-note" value="'+esc(item.note||'')+'">'+
+    '<div class="row" style="margin-top:12px"><button class="btn btn-accent" id="pantry-edit-save">Save</button></div>');
+  document.getElementById('pantry-edit-cancel').onclick=function(){ modal=null; renderModal(); };
+  document.getElementById('pantry-edit-save').onclick=function(){
+    var r = FH.updatePantryItem(state, item.id, {
+      name: document.getElementById('pantry-edit-name').value,
+      qty: document.getElementById('pantry-edit-qty').value,
+      expiresOn: document.getElementById('pantry-edit-exp').value,
+      category: document.getElementById('pantry-edit-cat').value,
+      note: document.getElementById('pantry-edit-note').value
+    });
+    if(!r.ok){ toast(r.error); return; }
+    modal=null; renderModal();
+    scheduleSavePantry();
+    toast('Pantry item saved');
+    render();
+  };
+}
 function renderShoppingModal(){
   var items = (state.hub && state.hub.shopping) || [];
   openModal('<div class="row"><h2 class="grow">Shopping list</h2><button class="modal-close" id="modal-x">×</button></div>'+
