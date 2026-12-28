@@ -43,6 +43,18 @@
   }
 
   function dayKey(d) { return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()); }
+  function formatDayLabel(date, relativeTo) {
+    var d = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+    var rel = relativeTo ? new Date(relativeTo.getFullYear(), relativeTo.getMonth(), relativeTo.getDate()) : new Date();
+    var days = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+    var months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+    var label = days[d.getDay()] + ', ' + months[d.getMonth()] + ' ' + d.getDate();
+    var same = d.getTime() === rel.getTime();
+    if (same) return 'Today - ' + label;
+    var tomorrow = new Date(rel.getFullYear(), rel.getMonth(), rel.getDate() + 1);
+    if (d.getTime() === tomorrow.getTime()) return 'Tomorrow - ' + label;
+    return label;
+  }
   function addDays(d, n) {
     var out = new Date(d.getFullYear(), d.getMonth(), d.getDate());
     out.setDate(out.getDate() + n);
@@ -312,6 +324,7 @@
     fetchCalendar: fetchCalendar,
     normalizeEvent: normalizeEvent,
     dayKey: dayKey,
+    formatDayLabel: formatDayLabel,
     addDays: addDays,
     startOfWeek: startOfWeek,
     weekDates: weekDates,
