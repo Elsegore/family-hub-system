@@ -739,6 +739,8 @@
     CHORE_ICONS:CHORE_ICONS, REWARD_ICONS:REWARD_ICONS, TIMER_ICONS:TIMER_ICONS,
     defaultTimers:defaultTimers, normalizeTimers:normalizeTimers, addTimer:addTimer,
     updateTimer:updateTimer, deleteTimer:deleteTimer, timerRemaining:timerRemaining, formatTimer:formatTimer, formatTargetLabel:formatTargetLabel,
+    ymdLocal:ymdLocal, addDaysYmd:addDaysYmd, mealDays:mealDays, emptyMealDay:emptyMealDay, normalizeMealDay:normalizeMealDay, normalizeMeals:normalizeMeals, setMealDay:setMealDay,
+    normalizePantry:normalizePantry, addPantryItem:addPantryItem, updatePantryItem:updatePantryItem, deletePantryItem:deletePantryItem, pantryStatus:pantryStatus,
     memberById:memberById, isParent:isParent, canApprove:canApprove, canEditTheme:canEditTheme,
     canControlTv:canControlTv, canSubmitChore:canSubmitChore, submitChore:submitChore,
     approveSubmission:approveSubmission, sendBackSubmission:sendBackSubmission,
