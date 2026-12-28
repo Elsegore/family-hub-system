@@ -1,0 +1,48 @@
+{
+  "project_info": {
+    "project_number": "991720384719",
+    "project_id": "family-hub-f1b11",
+    "storage_bucket": "family-hub-f1b11.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:991720384719:android:1bfc21939095848e76afba",
+        "android_client_info": {
+          "package_name": "com.mcvay.familyhub.clara"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCvPyk2OO57TdilYXNxrF2Kk67lUj83h3I"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:991720384719:android:4f0c0d7c5922ba8576afba",
+        "android_client_info": {
+          "package_name": "com.mcvay.familyhub.parent"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCvPyk2OO57TdilYXNxrF2Kk67lUj83h3I"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

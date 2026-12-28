@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600" class="monster-svg" data-monster="pip">
+<defs>
+<radialGradient id="body" cx="38%" cy="28%" r="85%">
+ <stop offset="0%" stop-color="#8cded6"/><stop offset="45%" stop-color="#2ec4b6"/>
+ <stop offset="82%" stop-color="#25a095"/><stop offset="100%" stop-color="#1f857b"/>
+</radialGradient>
+<radialGradient id="belly" cx="50%" cy="32%" r="80%">
+ <stop offset="0%" stop-color="#ffffff"/><stop offset="55%" stop-color="#d8f7f1"/>
+ <stop offset="100%" stop-color="#bed9d4"/>
+</radialGradient>
+<linearGradient id="arm" x1="0" y1="0" x2="0" y2="1">
+ <stop offset="0%" stop-color="#47cbbe"/><stop offset="100%" stop-color="#218d83"/>
+</linearGradient>
+<radialGradient id="cheek" cx="50%" cy="50%" r="50%">
+ <stop offset="0%" stop-color="#ff8fab" stop-opacity=".75"/><stop offset="100%" stop-color="#ff8fab" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<g class="rig-root">
+<ellipse class="rig-shadow" cx="300" cy="552" rx="126.0" ry="20" fill="#1d3557" opacity=".18"/>
+<ellipse cx="228.0" cy="536" rx="46" ry="20" fill="url(#arm)" stroke="#1b756d" stroke-width="5"/>
+        <path d="M 210.0 524 v12 M 230.0 522 v14 M 250.0 524 v12" stroke="#1b756d" stroke-width="4" stroke-linecap="round" opacity=".55"/><ellipse cx="372.0" cy="536" rx="46" ry="20" fill="url(#arm)" stroke="#1b756d" stroke-width="5"/>
+        <path d="M 354.0 524 v12 M 374.0 522 v14 M 394.0 524 v12" stroke="#1b756d" stroke-width="4" stroke-linecap="round" opacity=".55"/>
+<g class="rig-bodywrap">
+<path d="M 238 174 C 224 120 208 100 194 86"
+             fill="none" stroke="#1c7970" stroke-width="11" stroke-linecap="round"/>
+            <circle cx="190" cy="80" r="24" fill="url(#body)" stroke="#1c7970" stroke-width="5"/>
+            <ellipse cx="198" cy="70" rx="8" ry="6" fill="#fff" opacity=".8"/><path d="M 362 174 C 376 120 392 100 406 86"
+             fill="none" stroke="#1c7970" stroke-width="11" stroke-linecap="round"/>
+            <circle cx="410" cy="80" r="24" fill="url(#body)" stroke="#1c7970" stroke-width="5"/>
+            <ellipse cx="402" cy="70" rx="8" ry="6" fill="#fff" opacity=".8"/>
+<g class="rig-body">
+<path d="M 300 158 C 423.0 164 450.0 253 450.0 343 C 450.0 450 393.0 522 300 522 C 207.0 522 150.0 450 150.0 343 C 150.0 253 177.0 164 300 158 Z" fill="url(#body)" stroke="#1b756d" stroke-width="6" stroke-linejoin="round"/>
+<ellipse cx="240.0" cy="244" rx="45.0" ry="58" fill="#ffffff" opacity=".17" transform="rotate(-18 240.0 244)"/>
+<ellipse cx="300" cy="450" rx="81.0" ry="66" fill="url(#belly)"/>
+</g>
+<g class="rig-arm-l" data-pivot="168 392">
+<path d="M 174 362 C 126 374 94 442 102 478
+ C 90 500 112 514 126 502
+ C 140 514 154 492 144 470
+ C 198 426 194 386 174 362 Z"
+ fill="url(#arm)" stroke="#1b756d" stroke-width="5" stroke-linejoin="round"/>
+<ellipse cx="114" cy="468" rx="17" ry="24" fill="#ffffff" opacity=".28" transform="rotate(-24 110 484)"/>
+</g><g class="rig-arm-r" data-pivot="432 392">
+<path d="M 426 362 C 474 374 506 442 498 478
+ C 510 500 488 514 474 502
+ C 460 514 446 492 456 470
+ C 402 426 406 386 426 362 Z"
+ fill="url(#arm)" stroke="#1b756d" stroke-width="5" stroke-linejoin="round"/>
+<ellipse cx="486" cy="468" rx="17" ry="24" fill="#ffffff" opacity=".28" transform="rotate(24 490 484)"/>
+</g>
+<g class="rig-head">
+<ellipse cx="194" cy="344" rx="30" ry="19" fill="url(#cheek)"/>
+<ellipse cx="406" cy="344" rx="30" ry="19" fill="url(#cheek)"/>
+<g class="rig-eye">
+        <ellipse cx="246" cy="292" rx="27" ry="32" fill="#ffffff"/>
+        <ellipse cx="246" cy="295" rx="16.5" ry="20" fill="#263238"/>
+        <circle cx="240" cy="286" r="6.5" fill="#fff"/><circle cx="252" cy="301" r="3.2" fill="#fff" opacity=".9"/>
+        <path class="rig-eyelid" d="M 219 270 A 28 33 0 0 1 273 270" fill="none" stroke="#1c7970" stroke-width="6" stroke-linecap="round"/>
+        </g><g class="rig-eye">
+        <ellipse cx="354" cy="292" rx="27" ry="32" fill="#ffffff"/>
+        <ellipse cx="354" cy="295" rx="16.5" ry="20" fill="#263238"/>
+        <circle cx="348" cy="286" r="6.5" fill="#fff"/><circle cx="360" cy="301" r="3.2" fill="#fff" opacity=".9"/>
+        <path class="rig-eyelid" d="M 327 270 A 28 33 0 0 1 381 270" fill="none" stroke="#1c7970" stroke-width="6" stroke-linecap="round"/>
+        </g>
+<path d="M 266 362 Q 300 400 334 362"
+ fill="none" stroke="#263238" stroke-width="7" stroke-linecap="round"/>
+<path d="M 286 378 h26 l-6 20 h-14 Z" fill="#fff" stroke="#d8dee2" stroke-width="2"/>
+</g>
+</g>
+</g>
+</svg>

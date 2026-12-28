@@ -6,15 +6,13 @@ var FH=window.FamilyHub, FB=window.FamilyHubFirebase||null, live=!!(FB&&FB.enabl
 var state=live?null:FH.loadState(), tab='home';
 var liveStage=live?'loading':'demo'; // loading|signin|connecting|ready|denied|nomember|error
 var liveUser=null, liveMember=null, liveError='';
-var TABS=[['home','🏠','Home'],['chores','☰','Chores'],['calendar','📅','Calendar'],
+var TABS=[['home','🏠','Home'],['chores','☰','Chores'],['monster','👾','Monster'],
   ['stars','⭐','Stars'],['rewards','🎁','Rewards'],['family','👨‍👩‍👧','Family']];
 var app=document.getElementById('app'), nav=document.getElementById('nav');
-var CAL=window.FamilyHubCalendar||null;
-var calState=CAL?CAL.initialState():{status:'disabled',events:[],fetchedAt:'',error:'',timezone:'',windowDays:30};
-var calClient=CAL?CAL.createClient({onChange:function(st){
-  calState=st;
-  if(tab==='calendar'&&(liveStage==='demo'||liveStage==='ready'))render();
-}}):null;
+var pendingCue=null, monsterApi=null;
+var seen={ready:false,subs:{},reqs:{},owned:[]};
+var CAT_LABEL={hats:'Hats',clothes:'Clothes',face:'Face',props:'Props',pets:'Pets',backdrops:'Backdrops'};
+function catLabel(c){return CAT_LABEL[c]||c;}
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){
   return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
 function save(){if(!live)FH.saveState(state);render();}
@@ -36,25 +34,56 @@ function wireDone(){ app.querySelectorAll('[data-done]').forEach(function(b){b.o
   var chore=state.chores.find(function(c){return c.id===b.dataset.done;});
   if(live){
     if(!chore||!chore.active){toast('Chore not found or turned off.');return;}
-    FB.createSubmission({id:'sub-'+Date.now(),choreId:chore.id,title:chore.title,
+    pendingCue='wave';
+    var subId='sub-'+Date.now();
+    FB.createSubmission({id:subId,choreId:chore.id,title:chore.title,
       maxStars:chore.stars,submittedAt:'Just now'})
-      .then(function(){toast('Sent to Mom & Dad! ⭐');})
+      .then(function(){
+        toast('Sent to Mom & Dad! ⭐');
+        notify('choreSubmitted',{submissionId:subId,choreId:chore.id,title:chore.title,maxStars:chore.stars});
+      })
       .catch(liveFail);
     return;
   }
   var r=FH.submitChore(state,b.dataset.done,'clara','Just now');
+  if(r.ok) pendingCue='wave';
   toast(r.ok?'Sent to Mom & Dad! ⭐':r.error); save(); };}); }
+function detectCues(){
+  if(!state||!state.clara) return;
+  if(seen.ready){
+    var cue=null;
+    (state.submissions||[]).forEach(function(s){
+      if(s.status==='approved'&&seen.subs[s.id]==='waiting') cue='clap';
+    });
+    (state.rewardRequests||[]).forEach(function(r){
+      if(r.status==='approved'&&seen.reqs[r.id]==='waiting') cue='dance';
+    });
+    var owned=(state.clara.avatar&&state.clara.avatar.owned)||[];
+    owned.forEach(function(id){ if(seen.owned.indexOf(id)<0) cue=cue||'dance'; });
+    if(cue) pendingCue=cue;
+  }
+  seen.ready=true;
+  seen.subs={}; (state.submissions||[]).forEach(function(s){seen.subs[s.id]=s.status;});
+  seen.reqs={}; (state.rewardRequests||[]).forEach(function(r){seen.reqs[r.id]=r.status;});
+  seen.owned=((state.clara.avatar&&state.clara.avatar.owned)||[]).slice();
+}
 function render(){
   if(live&&liveStage!=='ready'){renderLiveGate();return;}
+  if(!state.clara.avatar) state.clara.avatar=FH.defaultAvatar();
+  detectCues();
   FH.applyTheme(state.theme,document.documentElement);
   nav.innerHTML=TABS.map(function(t){return '<button data-tab="'+t[0]+'" class="'+
     (tab===t[0]?'active':'')+'"><span class="ic">'+t[1]+'</span>'+t[2]+'</button>';}).join('');
-  nav.querySelectorAll('button').forEach(function(b){b.onclick=function(){
-    tab=b.dataset.tab;render();
-    if(tab==='calendar'&&calClient&&calState.status!=='disabled'&&calClient.isStale(60000))calClient.refresh();
-  };});
-  ({home:viewHome,chores:viewChores,calendar:viewCalendar,stars:viewStars,
+  nav.querySelectorAll('button').forEach(function(b){
+    b.onclick=function(){
+      tab=b.dataset.tab;render();
+    };
+  });
+  ({home:viewHome,chores:viewChores,monster:viewMonster,stars:viewStars,
     rewards:viewRewards,family:viewFamily})[tab]();
+  app.querySelectorAll('[data-tab]').forEach(function(b){
+    b.onclick=function(){tab=b.dataset.tab;render();};
+  });
 }
 function renderLiveGate(){
   nav.innerHTML='';
@@ -112,6 +141,18 @@ function renderLiveGate(){
   document.getElementById('gate-reload').onclick=function(){location.reload();};
   if(liveUser)document.getElementById('gate-out').onclick=function(){FB.signOut().catch(liveFail);};
 }
+var notifyStarted=false;
+function startNotify(){
+  if(!live || !window.FamilyHubNotify) return;
+  window.FamilyHubNotify.start({
+    onTap:function(t){ if(t){ tab=t; render(); } },
+    register:function(token, platform){ return (FB && FB.registerDevice) ? FB.registerDevice(token, platform) : null; }
+  });
+}
+function notify(event, data){
+  if(!live || !FB || !FB.notify) return;
+  FB.notify(event, data).catch(function(){});
+}
 function startLive(){
   liveStage='loading';
   render();
@@ -132,6 +173,7 @@ function startLive(){
     onState:function(s){
       state=s;
       if(liveStage==='connecting'||liveStage==='loading')liveStage='ready';
+      if(liveStage==='ready' && !notifyStarted){ notifyStarted=true; startNotify(); }
       render();
     },
     onError:function(msg){
@@ -151,7 +193,7 @@ function signOutNow(){
 function viewHome(){
   var today=state.chores.filter(function(c){return c.active;});
   app.innerHTML='<h1>Hi Clara! ✨</h1>'+
-   '<div class="card"><div class="row"><div style="font-size:64px">👾</div><div class="grow">'+
+   '<div class="card"><div class="row"><div id="home-monster" style="width:92px;flex:0 0 92px"></div><div class="grow">'+
    '<div class="title" style="font-size:30px">⭐ '+state.clara.stars+' stars</div>'+
    '<span class="pill" style="background:var(--gold)">🔥 '+state.clara.streakDays+'-day streak — keep going!</span>'+
    '</div></div></div>'+
@@ -161,49 +203,157 @@ function viewHome(){
      return '<div class="card"><div style="font-size:34px">'+r.icon+'</div>'+
      '<div class="title">⭐ '+r.stars+'</div><div class="meta">'+esc(r.title)+'</div></div>';
    }).join('')+'</div>';
+  renderHomeMonster();
   wireDone();
+}
+function monsterBase(){
+  var s=document.querySelector('script[src*="shared/core.js"]');
+  if (s && s.src) return s.src.replace(/shared\/core\.js/,'')+'monsters/';
+  return '../shared/monsters/';
+}
+function loadMonsterCatalog(){
+  fetch(monsterBase()+'catalog.json').then(function(r){return r.json();}).then(function(c){
+    window.MONSTER_CATALOG=c;
+    if(state && (liveStage==='demo'||liveStage==='ready')) render();
+  }).catch(function(){});
+}
+function monsterAnimation(){
+  var h=new Date().getHours();
+  return h>=20?'sleep':'idle';
+}
+function renderHomeMonster(){
+  var el=document.getElementById('home-monster');
+  if (!el || typeof MonsterAvatar === 'undefined') return;
+  var av=state.clara.avatar || FH.defaultAvatar();
+  mountMonster(el,{basePath:monsterBase(), monster:av.monster, color:av.color,
+    equipped:av.equipped||{hats:null,clothes:null,face:null,props:null,pets:null,backdrops:null},
+    animation:monsterAnimation()});
+}
+function mountMonster(el,opts){
+  if(pendingCue){ opts.animation=pendingCue; pendingCue=null; }
+  else if(!opts.animation) opts.animation=monsterAnimation();
+  return MonsterAvatar.mount(el,opts).then(function(api){ monsterApi=api; return api; });
 }
 function viewChores(){
   app.innerHTML='<h1>My chores</h1><p class="sub">Tap I DID IT when you finish. Mom or Dad rates it and stars land here.</p>'+
    state.chores.filter(function(c){return c.active;}).map(function(c){return choreCard(c,true);}).join('');
   wireDone();
 }
-function calEventCard(e){
-  var meta=[e.when]; if(e.location) meta.push(e.location);
-  return '<div class="card"><div class="row"><div class="chip">'+(e.allDay?'📅':'🕒')+'</div><div class="grow">'+
-    '<div class="title">'+esc(e.title)+'</div><div class="meta">'+esc(meta.join(' · '))+'</div></div>'+
-    (e.recurring?'<span class="pill">Repeats</span>':'')+'</div></div>';
+function findItem(id){
+  if (FH.findCatalogItem) { var r=FH.findCatalogItem(state,id); if (r) return r; }
+  return (state.rewards||[]).find(function(r){return r.id===id;})||null;
 }
-function viewCalendar(){
-  var head='<h1>Calendar</h1><p class="sub">Family events from Google Calendar — read-only. Add or change events in Google Calendar.</p>';
-  if(!CAL||calState.status==='disabled'){
-    app.innerHTML=head+
-      '<div class="card"><div class="title">Calendar isn\'t connected yet</div><div class="meta">Ask Mom or Dad to finish calendar setup.</div></div>'+
-      state.calendarDemo.map(function(e){
-        return '<div class="card"><div class="row"><div class="chip">📅</div><div class="grow">'+
-        '<div class="title">'+esc(e.title)+'</div><div class="meta">'+esc(e.when)+'</div></div></div></div>';
-      }).join('');
-    return;
-  }
-  var events=calState.events||[], status=calState.status, html=head;
-  if(status==='loading'&&!events.length){
-    html+='<div class="card"><div class="title">Loading calendar…</div><div class="meta">Getting the next 30 days of family events.</div></div>';
-  } else if(status==='error'&&!events.length){
-    html+='<div class="card"><div class="title">Couldn\'t load the calendar</div><div class="meta">'+esc(calState.error||'Unknown error')+
-      '</div><button class="btn btn-soft" id="cal-refresh" style="margin-top:10px">Try again</button></div>';
+function setAvatarField(field,val){
+  if (live){
+    if (field==='monster'){ if(FB.setAvatar) FB.setAvatar({monster:val}).catch(liveFail); }
+    else { if(FB.setAvatar) FB.setAvatar({color:val||null}).catch(liveFail); }
   } else {
-    if(status==='error') html+='<div class="card"><div class="meta">⚠️ '+esc(calState.error||'Refresh failed')+' — showing the last loaded events.</div></div>';
-    html+=events.length?CAL.groupByDay(events).map(function(g){
-      return '<div class="cal-day">'+esc(g.label)+'</div>'+g.events.map(calEventCard).join('');
-    }).join(''):'<div class="card"><div class="title">No events in the next 30 days</div><div class="meta">Check back later!</div></div>';
-    var updated=CAL.formatUpdated(calState.fetchedAt);
-    html+='<div class="card"><div class="row"><div class="grow"><div class="meta">'+
-      (updated?'Updated '+esc(updated)+' · ':'')+'Read-only'+(status==='loading'?' · refreshing…':'')+'</div></div>'+
-      '<button class="btn btn-soft btn-sm" id="cal-refresh" '+(status==='loading'?'disabled':'')+'>Refresh</button></div></div>';
+    state.clara.avatar[field]=val;
+    save();
   }
+}
+function takeOffById(id){
+  var cat=null;
+  if (MONSTER_CATALOG && MONSTER_CATALOG.items) {
+    var it=MONSTER_CATALOG.items.find(function(x){return x.id===id;});
+    if (it) cat=it.category;
+  }
+  if (live){
+    if (FB.takeOffAvatarItem) FB.takeOffAvatarItem(cat).catch(liveFail);
+  } else {
+    var r=FH.takeOffItem(state,cat,id);
+    if (r.ok){ save(); } else { toast(r.error); }
+  }
+}
+function viewMonster(){
+  var av=state.clara.avatar||FH.defaultAvatar();
+  var ownedHtml='';
+  (av.owned||[]).forEach(function(id){
+    var it=findItem(id);
+    if(!it) return '';
+    var worn=av.equipped[it.category]===id;
+    ownedHtml+='<div class="card"><div class="row">'+
+      (it.png?'<div class="chip"><img src="'+esc(monsterBase()+it.png)+'" style="width:32px;height:32px"></div>':'')+
+      '<div class="grow"><div class="title">'+esc(it.title)+'</div><div class="meta">'+esc(catLabel(it.category))+(worn?' · worn':'')+'</div></div>'+
+      (worn?'<button class="btn btn-soft btn-sm" data-takeoff="'+id+'">Take off</button>':
+        '<button class="btn btn-accent btn-sm" data-wear="'+id+'">Wear</button>')+'</div></div>';
+  });
+  if (!ownedHtml) ownedHtml='<div class="card"><div class="meta">No items owned yet.</div></div>';
+  var addHtml='';
+  if (MONSTER_CATALOG) {
+    ['hats','clothes','face','props','pets','backdrops'].forEach(function(cat){
+      var list=FH.getItemList(state,cat);
+      if (!list.length) return;
+      addHtml+='<h3>'+esc(catLabel(cat))+'</h3>';
+      list.forEach(function(it){
+        var owned=av.owned.indexOf(it.id)>=0;
+        var afford=state.clara.stars>=it.stars;
+        var pending=state.rewardRequests.some(function(x){return x.rewardId===it.id&&x.status==='waiting';});
+        var action;
+        if (pending) action='<span class="pill">Waiting…</span>';
+        else if (owned) action='<span class="pill">Owned ✓</span>';
+        else if (afford) action='<button class="btn btn-accent btn-sm" data-req="'+it.id+'">Ask</button>';
+        else action='<button class="btn btn-soft btn-sm" disabled>Need '+(it.stars-state.clara.stars)+' more</button>';
+        addHtml+='<div class="card"><div class="row">'+
+          (it.png?'<div class="chip"><img src="'+esc(monsterBase()+it.png)+'" style="width:32px;height:32px"></div>':'')+
+          '<div class="grow"><div class="title">'+esc(it.title)+'</div><div class="meta">⭐ '+it.stars+(owned?' · owned':'')+(pending?' · Waiting…':'')+'</div></div>'+
+          action+'</div></div>';
+      });
+    });
+  }
+  var selHtml=function(items,valKey,val){var s='';(items||[]).forEach(function(it){s+='<option value="'+it[valKey]+'" '+(it[valKey]===val?'selected':'')+'>'+esc(it.name||it[valKey])+'</option>';});return s;};
+  var html='<h1>Monster</h1><p class="sub">Pick a monster, color, and wear the items you own.</p>'+
+   '<div class="card"><div style="max-width:260px;margin:0 auto"><div id="monster-stage"></div></div>'+
+   '<div class="row" style="margin-top:8px">'+
+   '<label>Monster</label><select id="mon-pick">'+selHtml(MONSTER_CATALOG?MONSTER_CATALOG.monsters:[], 'id', av.monster)+'</select>'+
+   '<label>Color</label><select id="col-pick">'+selHtml(MONSTER_CATALOG?MONSTER_CATALOG.colors:[], 'id', av.color)+'</select></div></div>'+
+   '<h2>My items</h2>'+ownedHtml+
+   '<h2>Add items</h2>'+addHtml;
   app.innerHTML=html;
-  var btn=document.getElementById('cal-refresh');
-  if(btn) btn.onclick=function(){ if(calClient) calClient.refresh(); };
+  renderMonsterStage('monster-stage');
+  var mp=document.getElementById('mon-pick');
+  if (mp) mp.onchange=function(){ setAvatarField('monster',mp.value); render(); };
+  var cp=document.getElementById('col-pick');
+  if (cp) cp.onchange=function(){ setAvatarField('color',cp.value); render(); };
+  app.querySelectorAll('[data-req]').forEach(function(b){b.onclick=function(){
+    var id=b.dataset.req;
+    if (live){
+      var it=findItem(id);
+      if (!it) return;
+      if (state.clara.stars<it.stars){toast('Not enough stars yet.');return;}
+      var reqId='req-'+Date.now();
+      FB.createRewardRequest({id:reqId,rewardId:id})
+        .then(function(){
+          toast('Asked Mom & Dad! 🎁');
+          notify('rewardRequested',{requestId:reqId,rewardId:id,title:it.title,stars:it.stars,item:true});
+        })
+        .catch(liveFail);
+      return;
+    }
+    var r=FH.requestReward(state,id,'clara');
+    toast(r.ok?'Asked Mom & Dad! 🎁':r.error); save(); };});
+  app.querySelectorAll('[data-takeoff]').forEach(function(b){b.onclick=function(){
+    takeOffById(b.dataset.takeoff);
+    render(); };});
+  app.querySelectorAll('[data-wear]').forEach(function(b){b.onclick=function(){
+    var id=b.dataset.wear;
+    pendingCue='spin';
+    if (live){
+      if (FB.updateAvatarEquipped) FB.updateAvatarEquipped(findItem(id).category,id).catch(liveFail);
+    } else {
+      var cat=findItem(id).category;
+      var r=FH.wearItem(state,cat,id);
+      if (r.ok){ save(); } else { toast(r.error); }
+    }
+    render(); };});
+}
+function renderMonsterStage(id){
+  var el=document.getElementById(id);
+  if (!el || typeof MonsterAvatar === 'undefined') return;
+  var av=state.clara.avatar||FH.defaultAvatar();
+  mountMonster(el,{basePath:monsterBase(), monster:av.monster, color:av.color,
+    equipped:av.equipped||{hats:null,clothes:null,face:null,props:null,pets:null,backdrops:null},
+    animation:monsterAnimation()});
 }
 function viewStars(){
   app.innerHTML='<h1>My stars</h1><div class="card"><div class="title" style="font-size:32px">⭐ '+
@@ -225,14 +375,20 @@ function viewRewards(){
   }
   app.innerHTML='<h1>Rewards</h1><p class="sub">You have ⭐ '+state.clara.stars+' stars. Ask Mom or Dad to trade them!</p>'+
    state.rewards.filter(function(r){return r.kind==='reward';}).map(card).join('')+
-   '<h2>👾 Monster avatar items</h2>'+state.rewards.filter(function(r){return r.kind==='avatar';}).map(card).join('');
+   '<h2>👾 Monster avatar items</h2>'+
+   '<div class="card"><div class="row"><div class="grow">Monster items (hats, clothes, face, props, pets, backdrops) live on the Monster tab.</div>'+
+   '<button class="btn btn-soft btn-sm" data-tab="monster">Open Monster tab</button></div></div>';
   app.querySelectorAll('[data-req]').forEach(function(b){b.onclick=function(){
     var reward=state.rewards.find(function(r){return r.id===b.dataset.req;});
     if(live){
       if(!reward)return;
       if(state.clara.stars<reward.stars){toast('Not enough stars yet.');return;}
-      FB.createRewardRequest({id:'req-'+Date.now(),rewardId:reward.id})
-        .then(function(){toast('Asked Mom & Dad! 🎁');})
+      var reqId='req-'+Date.now();
+      FB.createRewardRequest({id:reqId,rewardId:reward.id})
+        .then(function(){
+          toast('Asked Mom & Dad! 🎁');
+          notify('rewardRequested',{requestId:reqId,rewardId:reward.id,title:reward.title,stars:reward.stars,item:false});
+        })
         .catch(liveFail);
       return;
     }
@@ -268,7 +424,7 @@ function viewFamily(){
     });
   };
 }
-if(calClient)calClient.start();
+loadMonsterCatalog();
 if(live){
   startLive();
 }else{

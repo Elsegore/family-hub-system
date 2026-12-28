@@ -4,19 +4,23 @@ One project, three apps, one shared database:
 
 ```
 family-hub-system/
-  parent-app/       Android app for BOTH parents (TJ + wife, full control)
-  clara-app/        Clara's Chore Stars Android app (stars only, no dollars)
-  roku-hub/         Roku TV channel — display-only family hub
-  shared/           Theme, seed data, star/chore logic used by both phone apps
-  firebase/         Firestore data model + security rules (2 parents + kid + TV)
-  calendar-worker/  Cloudflare Worker: Google secret iCal -> JSON (read-only)
+  parent-app/          Android app for BOTH parents (TJ + wife, full control)
+  clara-app/           Clara's Chore Stars Android app (stars only, no dollars)
+  roku-hub/            Roku TV channel — display-only family hub
+  shared/              Theme, seed data, star/chore logic, Monster Pack runtime (shared/monsters/)
+  firebase/            Firestore data model + security rules (2 parents + kid + TV)
+  calendar-worker/     Cloudflare Worker: Google secret iCal -> JSON (read-only)
+  notifications-worker/ Cloudflare Worker: FCM push notifications (chore/reward events + reminders)
   docs/  tests/  tools/
 ```
 
 Approved look: mint/cream, dark green, white rounded cards, pink icon chips,
-red accents, bottom nav **Home · Chores · Calendar · Stars · Rewards · TV · Family**
-(Avatars lives inside Rewards). Custom backgrounds and theme changes in the
-parent app apply **everywhere** — parent app, Clara app, and TV.
+red accents. Parent bottom nav **Home · Chores · Calendar · Stars · Rewards · TV · Family**
+(monster item shop lives inside Rewards). Clara bottom nav
+**Home · Chores · Monster · Stars · Rewards · Family** (Monster replaces
+Calendar on Clara's phone; Calendar stays on the parent app and TV). Custom
+backgrounds and theme changes in the parent app apply **everywhere** — parent
+app, Clara app, and TV.
 Device control (TV power/volume, bulbs, AC) is **not** included for now.
 
 ## Step 1 — Try the demo (no setup, works right now)
@@ -156,7 +160,8 @@ Calendar is read-only Google iCal through the Cloudflare Worker in
 `calendar-worker/`. The secret iCal link lives **only** in the Worker secret
 `SECRET_ICAL_URL` — never in app code, config, screenshots, or chat. The
 Worker expands RRULE recurring events for the next 30 days and returns JSON
-to both apps and the TV hub JSON.
+to the parent app and the TV hub JSON (Clara's app uses its Monster tab
+instead of Calendar).
 
 1. Google Calendar → Settings → your calendar → Integrate calendar →
    copy **Secret address in iCal format**. Treat it like a password.
@@ -204,12 +209,12 @@ to both apps and the TV hub JSON.
    `{"events":[...],"count":...,"windowDays":30,...}`; `/hub.json` should
    show `{"version":1,"source":"default"|"firestore",...}`.
 6. **Test with Google Calendar:** add a one-time test event and a weekly
-   recurring event. Within 15 minutes (Worker cache 60 s, apps refresh every
-   5 minutes or tap **Refresh**) they appear in Parent → Calendar, Clara →
-   Calendar, and on TV via `/hub.json` within a minute (Worker cache 30 s +
-   Roku poll 60 s). Weekly events show once a week across the next 30 days.
-   Calendar stays read-only: there are no add/edit buttons in the apps and
-   the Worker only GETs from Google.
+   recurring event. Within 15 minutes (Worker cache 60 s, parent app refreshes
+   every 5 minutes or tap **Refresh**) they appear in Parent → Calendar and
+   on TV via `/hub.json` within a minute (Worker cache 30 s + Roku poll 60 s).
+   Weekly events show once a week across the next 30 days. Calendar stays
+   read-only: there are no add/edit buttons in the apps and the Worker only
+   GETs from Google.
 
 ## Step 5 — Roku hub
 
@@ -250,6 +255,59 @@ to both apps and the TV hub JSON.
    `firestore.rules` was published with the `state/tv` rule, and that
    `FIREBASE_PROJECT_ID` / `FIREBASE_API_KEY` / `FAMILY_ID` are set in
    `calendar-worker/wrangler.toml` and redeployed (`npx wrangler deploy`).
+
+## Step 6 — Monster Pack + push notifications (v1.2+)
+
+**Monster Pack (Clara app + Parent → Rewards).** Clara's nav has a **Monster**
+tab: pick one of 4 monsters and 12 colors for free, plus 60 catalog items
+(hats, clothes, face, props, pets, backdrops) bought with **stars only**.
+Clara taps **Ask** on an item; it becomes a pending reward request for either
+parent. Parents approve/send back on Home, or open **Rewards → Avatars ·
+monster items** to gift an item, change a star price (price overrides are
+stars-only; the `$` helper is parent-app-only and never stored), or hide/show
+items. Catalog runtime files live in `shared/monsters/` and are copied into
+`dist/web` by `tools/build-www.js`. Firestore rules only let Clara change her
+monster/color/equipped items that are already owned.
+
+**Push notifications (FCM HTTP v1, free Spark plan).**
+- Native shells include `@capacitor/push-notifications` v6 + each app's
+  `android/app/google-services.json`. Android 13+ asks for notification
+  permission on first live sign-in. Device tokens register under
+  `families/{FAMILY_ID}/devices/{token}`.
+- Parent → Family has a **🔔 Push notifications** card: per-event
+  Instant / Daily digest / Off, quiet hours, daily digest time, chore due
+  reminder minutes, timezone (auto-detected from the phone), Save, and
+  **Send test push**. Settings live in `families/{FAMILY_ID}/state/notifications`.
+- Events: chore submitted + reward/item requested → parents; chore
+  approved/sent-back + reward/item approved → Clara; chore due reminders →
+  Clara. Tap a notification to open the matching tab. Stars only in every
+  message.
+- Deploy the worker (from the repo root):
+  ```
+  npx wrangler deploy -c notifications-worker/wrangler.toml
+  ```
+  It is already wired as `NOTIFY_WORKER_URL` in `shared/firebase-config.js`.
+  **One-time secret (required for sending):** Firebase Console → Project
+  settings → Service accounts → Generate new private key, save the JSON, then
+  ```
+  npx wrangler secret put FIREBASE_SERVICE_ACCOUNT -c notifications-worker/wrangler.toml
+  ```
+  Paste the whole JSON at the prompt. Never commit the key or paste it in
+  chat. Until this secret is set, `GET /health` returns `configured:false`
+  and the app's test button says the worker is not set up yet.
+- The worker also runs a cron every 5 minutes to flush quiet-hours queues,
+  send daily digests, prune dead tokens, and send chore due reminders.
+- Local checks: `node tests/notify.test.mjs` (mocked Firebase/FCM, real RSA
+  test key), plus `tests/core.test.js`, `tests/firebase.test.js`,
+  `tests/hub.test.mjs`, `tests/calendar.test.mjs`.
+- **Test on phones:** install the 1.2.0 APKs (parent on both parents' phones,
+  Clara on Clara's phone), sign in live, allow notifications. Parent → Family
+  → Send test push should buzz the parent phone; have Clara tap I DID IT and
+  both parents should get a push (tap opens Home); approve it and Clara gets
+  "Stars earned" (tap opens Stars). Ask for a Monster item and approve it —
+  Clara gets "New monster item unlocked" (tap opens Monster). For reminders,
+  set a chore due ~35 minutes from now, keep reminder = 30 min, and wait for
+  the 5-minute cron window.
 
 ## Hard rules (also in AGENTS.md)
 

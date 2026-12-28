@@ -1,0 +1,26 @@
+name = "family-hub-notify"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+# Push notification worker (FCM HTTP v1, free Spark plan).
+# One-time setup (never commit the key, never paste it in chat):
+#   Firebase Console > Project settings > Service accounts >
+#   Generate new private key  ->  save JSON locally
+#   npx wrangler secret put FIREBASE_SERVICE_ACCOUNT -c notifications-worker/wrangler.toml
+#   (paste the whole JSON key when prompted)
+#
+# Deploy:
+#   npx wrangler deploy -c notifications-worker/wrangler.toml
+# Then put the printed https://family-hub-notify.<subdomain>.workers.dev URL in
+# shared/firebase-config.js as NOTIFY_WORKER_URL.
+
+[triggers]
+crons = ["*/5 * * * *"]
+
+[vars]
+# Same public Firebase web config values as shared/firebase-config.js
+# (safe to commit - security is firestore.rules + the service-account secret).
+FIREBASE_PROJECT_ID = "family-hub-f1b11"
+FIREBASE_API_KEY = "AIzaSyCoRC5lGT4W3xvRqIlQL-_xb08fGofdTdw"
+FAMILY_ID = "mcvay"
+DEFAULT_TZ = "America/Chicago"

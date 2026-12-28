@@ -8,6 +8,7 @@ window.FAMILY_HUB_CONFIG = {
   FAMILY_ID: 'mcvay', // Firestore doc id under families/ (e.g. families/mcvay/...)
   FAMILY_NAME: 'McVay', // fallback until families/{FAMILY_ID} has a name field
   CALENDAR_WORKER_URL: '', // Cloudflare worker URL from calendar-worker/ (README step 4), no trailing slash needed
+  NOTIFY_WORKER_URL: '', // Cloudflare worker URL from notifications-worker/ (push notifications), no trailing slash needed
   firebase: {
     apiKey: 'PASTE_ME',
     authDomain: 'PASTE_ME.firebaseapp.com',

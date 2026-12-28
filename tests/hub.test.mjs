@@ -541,7 +541,7 @@ try {
   check('shell: Capacitor loads hosted parent + clara URLs from Firebase Hosting',
     parentCap.server && parentCap.server.url === 'https://family-hub-f1b11.web.app/parent/' &&
     claraCap.server && claraCap.server.url === 'https://family-hub-f1b11.web.app/clara/');
-  check('shell: native updater plugin registered in both apps + install permission + versionCode 3',
+  check('shell: native updater plugin registered in both apps + install permission + versionCode >= 4',
     [['parent-app', 'parent'], ['clara-app', 'clara']].every(function (pair) {
       const base = path.join(root, pair[0], 'android', 'app', 'src', 'main');
       const main = fs.readFileSync(path.join(base, 'java', 'com', 'mcvay', 'familyhub', pair[1], 'MainActivity.java'), 'utf8');
@@ -552,7 +552,7 @@ try {
         /@CapacitorPlugin\(name = "FamilyHubUpdate"\)/.test(plug) &&
         /public void downloadAndInstall/.test(plug) && /MessageDigest\.getInstance\("SHA-256"\)/.test(plug) &&
         /FileProvider\.getUriForFile/.test(plug) && /ACTION_VIEW/.test(plug) &&
-        /REQUEST_INSTALL_PACKAGES/.test(man) && /versionCode 3/.test(gr);
+        /REQUEST_INSTALL_PACKAGES/.test(man) && Number((/versionCode (\d+)/.exec(gr) || [])[1]) >= 4;
     }));
   check('release tools: deploy-web builds both apps + deploys Hosting; release-apk bumps code, hashes APK, writes updates.json',
     /firebase-tools deploy --only hosting/.test(deployWeb) && /build-www\.js/.test(deployWeb) && /version\.json/.test(deployWeb) &&
@@ -612,6 +612,134 @@ try {
     /widget: "stars", col: 3, row: 4, w: 2, h: 3/.test(hubBrs) &&
     !/"weather"/.test(hubBrs) && !/"countdown"/.test(hubBrs) &&
     /if k = "clock" or|k = "notes" or k = "clock"/.test(hubBrs));
+
+  // ---- Monster Pack v7 + notifications static checks ----
+  const mpClaraHtml = fs.readFileSync(path.join(root, 'clara-app', 'index.html'), 'utf8');
+  const mpClaraJs = fs.readFileSync(path.join(root, 'clara-app', 'app.js'), 'utf8');
+  const mpParentHtml = fs.readFileSync(path.join(root, 'parent-app', 'index.html'), 'utf8');
+  const mpParentJs = fs.readFileSync(path.join(root, 'parent-app', 'app.js'), 'utf8');
+  const mpFirebaseJs = fs.readFileSync(path.join(root, 'shared', 'firebase.js'), 'utf8');
+  const mpRulesTxt = fs.readFileSync(path.join(root, 'firebase', 'firestore.rules'), 'utf8');
+  const mpBuildWww = fs.readFileSync(path.join(root, 'tools', 'build-www.js'), 'utf8');
+  check('monster: catalog + assets bundled in shared/monsters',
+    fs.existsSync(path.join(root, 'shared', 'monsters', 'catalog.json')) &&
+    fs.existsSync(path.join(root, 'shared', 'monsters', 'monster-avatar.js')) &&
+    fs.existsSync(path.join(root, 'shared', 'monsters', 'monster-animations.css')) &&
+    fs.existsSync(path.join(root, 'shared', 'monsters', 'monsters', 'pip.svg')) &&
+    fs.existsSync(path.join(root, 'shared', 'monsters', 'items', 'hats', 'party-hat.svg')) &&
+    fs.existsSync(path.join(root, 'shared', 'monsters', 'items', 'fitted', 'pip', 'party-hat.svg')) &&
+    fs.existsSync(path.join(root, 'shared', 'monsters', 'items', 'hats', 'party-hat.png')) &&
+    !fs.existsSync(path.join(root, 'shared', 'monsters', 'monsters', 'colors')) &&
+    !fs.existsSync(path.join(root, 'shared', 'monsters', 'items', 'fitted', 'pip', 'party-hat.png')));
+  check('monster: catalog has 4 monsters, 60 items, 12 colors, stars only',
+    (() => {
+      const c = JSON.parse(fs.readFileSync(path.join(root, 'shared', 'monsters', 'catalog.json'), 'utf8'));
+      return c.monsters.length === 4 && c.colors.length === 12 && c.items.length === 60 &&
+        c.items.every(i => typeof i.price_stars === 'number') && !/price_usd|priceDollars/.test(JSON.stringify(c));
+    })());
+  check('monster: Clara nav replaces Calendar with Monster tab; no calendar script/view',
+    /'monster'/.test(mpClaraJs) && !/'calendar'/.test(mpClaraJs) && !/viewCalendar|calClient|calState/.test(mpClaraJs) &&
+    !/calendar\.js/.test(mpClaraHtml) && /monster-avatar\.js/.test(mpClaraHtml) && /monster-animations\.css/.test(mpClaraHtml));
+  check('monster: Clara Monster tab has stage, pickers, wardrobe, shop, Ask, animation triggers',
+    /function viewMonster/.test(mpClaraJs) && /MonsterAvatar\.mount/.test(mpClaraJs) &&
+    /mon-pick/.test(mpClaraJs) && /col-pick/.test(mpClaraJs) && /data-req=/.test(mpClaraJs) &&
+    /data-wear=/.test(mpClaraJs) && /data-takeoff=/.test(mpClaraJs) &&
+    /pendingCue='wave'/.test(mpClaraJs) && /cue='clap'/.test(mpClaraJs) && /cue='dance'/.test(mpClaraJs) &&
+    /pendingCue='spin'/.test(mpClaraJs) && /h>=20\?'sleep'/.test(mpClaraJs));
+  check('monster: parent app loads monster assets + Rewards has item prices/hide/gift',
+    /monster-avatar\.js/.test(mpParentHtml) && /monster-animations\.css/.test(mpParentHtml) &&
+    /function loadMonsterCatalog/.test(mpParentJs) && /data-gift=/.test(mpParentJs) &&
+    /data-price-save=/.test(mpParentJs) && /data-hide=/.test(mpParentJs) &&
+    /data-reward-back=/.test(mpParentJs) && /starValueDollars/.test(mpParentJs));
+  check('monster: no dollar values or pricing helpers in Clara app or monster runtime',
+    !/starValueDollars|STAR_VALUE_CENTS|parent value|\$\s*\d/.test(mpClaraJs + mpClaraHtml) &&
+    !/starValueDollars|STAR_VALUE_CENTS|\$\s*\d/.test(fs.readFileSync(path.join(root, 'shared', 'monsters', 'monster-avatar.js'), 'utf8')) &&
+    !/price_usd|priceDollars|\$\s*\d/.test(fs.readFileSync(path.join(root, 'shared', 'monsters', 'catalog.json'), 'utf8')));
+  check('monster: core + firebase persistence + rules (kid equips owned only, parent shop)',
+    /defaultAvatar/.test(fs.readFileSync(path.join(root, 'shared', 'core.js'), 'utf8')) &&
+    /function setAvatar/.test(mpFirebaseJs) && /function giftItem/.test(mpFirebaseJs) &&
+    /function sendBackRewardRequest/.test(mpFirebaseJs) && /function saveShop/.test(mpFirebaseJs) &&
+    /state\/shop|doc\('shop'\)/.test(mpFirebaseJs) &&
+    /function kidAvatarOk/.test(mpRulesTxt) && /equippedOwned/.test(mpRulesTxt) &&
+    /doc == 'profile' && kidAvatarOk/.test(mpRulesTxt) &&
+    /copyDirRecursive/.test(mpBuildWww) && /monsters/.test(mpBuildWww));
+  check('monster: build-www copies shared/monsters + shared/notify.js',
+    /sharedFiles\s*=\s*\[[^\]]*'notify\.js'/.test(mpBuildWww) && /shared', 'monsters'/.test(mpBuildWww));
+
+  // ---- Push notifications static checks ----
+  const ntNotifyJs = fs.readFileSync(path.join(root, 'shared', 'notify.js'), 'utf8');
+  const ntWorkerJs = fs.readFileSync(path.join(root, 'notifications-worker', 'worker.js'), 'utf8');
+  const ntWrangler = fs.readFileSync(path.join(root, 'notifications-worker', 'wrangler.toml'), 'utf8');
+  const ntParentJs = mpParentJs;
+  const ntClaraJs = mpClaraJs;
+  const ntParentGs = JSON.parse(fs.readFileSync(path.join(root, 'parent-app', 'android', 'app', 'google-services.json'), 'utf8'));
+  const ntClaraGs = JSON.parse(fs.readFileSync(path.join(root, 'clara-app', 'android', 'app', 'google-services.json'), 'utf8'));
+  const ntParentPkg = JSON.parse(fs.readFileSync(path.join(root, 'parent-app', 'package.json'), 'utf8'));
+  const ntClaraPkg = JSON.parse(fs.readFileSync(path.join(root, 'clara-app', 'package.json'), 'utf8'));
+  const ntParentLock = JSON.parse(fs.readFileSync(path.join(root, 'parent-app', 'package-lock.json'), 'utf8'));
+  const ntClaraLock = JSON.parse(fs.readFileSync(path.join(root, 'clara-app', 'package-lock.json'), 'utf8'));
+  const ntParentManifest = fs.readFileSync(path.join(root, 'parent-app', 'android', 'app', 'src', 'main', 'AndroidManifest.xml'), 'utf8');
+  const ntClaraManifest = fs.readFileSync(path.join(root, 'clara-app', 'android', 'app', 'src', 'main', 'AndroidManifest.xml'), 'utf8');
+  const ntBuildApks = fs.readFileSync(path.join(root, 'tools', 'build-apks.js'), 'utf8');
+  function gsHasPkg(gs, pkg) {
+    return (gs.client || []).some(c => c.client_info && c.client_info.android_client_info &&
+      c.client_info.android_client_info.package_name === pkg);
+  }
+  check('notify: worker + wrangler cron + env vars exist, no hardcoded secrets',
+    fs.existsSync(path.join(root, 'notifications-worker', 'wrangler.toml')) &&
+    /crons\s*=\s*\["\*\/5 \* \* \* \*"\]/.test(ntWrangler) &&
+    /FIREBASE_SERVICE_ACCOUNT/.test(ntWrangler) && /FIREBASE_PROJECT_ID/.test(ntWrangler) &&
+    !/private_key|BEGIN PRIVATE KEY/.test(ntWrangler) &&
+    /https:\/\/fcm\.googleapis\.com\/v1\/projects/.test(ntWorkerJs) &&
+    /messages:send/.test(ntWorkerJs) && /accounts:lookup/.test(ntWorkerJs) &&
+    /EVENT_ROLES/.test(ntWorkerJs) && /handleCron/.test(ntWorkerJs) && /inQuiet/.test(ntWorkerJs));
+  check('notify: worker only sends stars, never dollar values / starValueDollars',
+    !/starValueDollars|STAR_VALUE_CENTS|price_usd|priceDollars|\$\s*\d|\bdollar/i.test(ntWorkerJs.replace(/Never stores or sends dollar values[^\n]*/g, '')));
+  check('notify: firebase adapter has settings/device/notify + state listener + seed',
+    /function saveNotifications/.test(mpFirebaseJs) && /function registerDevice/.test(mpFirebaseJs) &&
+    /function removeDevice/.test(mpFirebaseJs) && /function notify\(/.test(mpFirebaseJs) &&
+    /doc\('notifications'\)\.onSnapshot/.test(mpFirebaseJs) &&
+    /doc\('notifications'\), clean\(seed\.notifications\)/.test(mpFirebaseJs));
+  check('notify: firestore.rules guard devices (parent read, own token write) + settings parent-only',
+    /match \/devices\/\{token\}/.test(mpRulesTxt) &&
+    /request\.resource\.data\.uid == request\.auth\.uid/.test(mpRulesTxt) &&
+    /request\.resource\.data\.role in \['parent', 'kid'\]/.test(mpRulesTxt) &&
+    /resource\.data\.uid == request\.auth\.uid/.test(mpRulesTxt) &&
+    /match \/state\/\{doc\}[\s\S]*?allow write: if isParent\(familyId\)/.test(mpRulesTxt));
+  check('notify: client wrapper supports native plugin, token register, tap routing, no-op in browser',
+    /FamilyHubNotify/.test(ntNotifyJs) && /PushNotifications/.test(ntNotifyJs) &&
+    /requestPermissions/.test(ntNotifyJs) && /pushNotificationActionPerformed/.test(ntNotifyJs) &&
+    /registerCb/.test(ntNotifyJs) && /isNativePlatform/.test(ntNotifyJs) &&
+    /notify\.js/.test(mpParentHtml) && /notify\.js/.test(mpClaraHtml));
+  check('notify: parent Family tab card has per-event modes, quiet hours, digest, reminder, tz, save, test',
+    /function notifyCard/.test(ntParentJs) && /function wireNotifications/.test(ntParentJs) &&
+    /data-nt-event=/.test(ntParentJs) && /nt-q-start/.test(ntParentJs) && /nt-q-end/.test(ntParentJs) &&
+    /nt-digest/.test(ntParentJs) && /nt-remind/.test(ntParentJs) && /nt-tz/.test(ntParentJs) &&
+    /nt-save/.test(ntParentJs) && /nt-test/.test(ntParentJs) && /saveNotifications/.test(ntParentJs) &&
+    /FB\.notify\('test'/.test(ntParentJs) && /notifyCard\(\)/.test(ntParentJs));
+  check('notify: triggers wired after live chore/reward writes (kid + parent)',
+    /notify\('choreSubmitted'/.test(ntClaraJs) && /notify\('rewardRequested'/.test(ntClaraJs) &&
+    /notify\('choreApproved'/.test(ntParentJs) && /notify\('choreSentBack'/.test(ntParentJs) &&
+    /notify\('rewardApproved'/.test(ntParentJs) &&
+    /notifyStarted/.test(ntParentJs) && /notifyStarted/.test(ntClaraJs) &&
+    /registerDevice/.test(ntParentJs) && /registerDevice/.test(ntClaraJs));
+  check('notify: Android shells have push plugin, POST_NOTIFICATIONS, google-services.json per package',
+    ntParentPkg.dependencies['@capacitor/push-notifications'] && ntClaraPkg.dependencies['@capacitor/push-notifications'] &&
+    ntParentLock.packages['node_modules/@capacitor/push-notifications'] &&
+    ntClaraLock.packages['node_modules/@capacitor/push-notifications'] &&
+    /POST_NOTIFICATIONS/.test(ntParentManifest) && /POST_NOTIFICATIONS/.test(ntClaraManifest) &&
+    /com\.google\.gms\.google-services/.test(fs.readFileSync(path.join(root, 'parent-app', 'android', 'app', 'build.gradle'), 'utf8')) &&
+    /com\.google\.gms\.google-services/.test(fs.readFileSync(path.join(root, 'clara-app', 'android', 'app', 'build.gradle'), 'utf8')) &&
+    gsHasPkg(ntParentGs, 'com.mcvay.familyhub.parent') && gsHasPkg(ntParentGs, 'com.mcvay.familyhub.clara') &&
+    gsHasPkg(ntClaraGs, 'com.mcvay.familyhub.clara') && gsHasPkg(ntClaraGs, 'com.mcvay.familyhub.parent') &&
+    /push-notifications/.test(fs.readFileSync(path.join(root, 'parent-app', 'android', 'capacitor.settings.gradle'), 'utf8')) &&
+    /push-notifications/.test(fs.readFileSync(path.join(root, 'clara-app', 'android', 'capacitor.settings.gradle'), 'utf8')) &&
+    /'push-notifications'/.test(ntBuildApks));
+  check('notify: firebase.json points Firestore rules at firebase/firestore.rules',
+    (() => {
+      const fj = JSON.parse(fs.readFileSync(path.join(root, 'firebase.json'), 'utf8'));
+      return fj.firestore && fj.firestore.rules === 'firebase/firestore.rules';
+    })());
 
   function walk(dir) {
     let out = [];

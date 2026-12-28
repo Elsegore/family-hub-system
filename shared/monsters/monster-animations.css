@@ -1,0 +1,85 @@
+/* Chore Stars Monster Pack v7 — rig animations.
+   Wrap the monster SVG + item overlays in .monster-stage, add one .anim-* class.
+   Pivots use transform-box:view-box so origins are in 600x600 canvas units.
+   Shoulder pivots differ slightly per monster; set --sh-l / --sh-r from catalog anchors. */
+.monster-stage{position:relative;width:100%;aspect-ratio:1}
+.monster-stage svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.monster-stage .rig-bodywrap,.monster-stage .rig-head,.monster-stage .rig-eye{transform-box:view-box}
+.monster-stage .rig-arm-l,.monster-stage .rig-arm-r{transform-box:view-box}
+.monster-stage .rig-arm-l{transform-origin:var(--sh-l,192px 392px)}
+.monster-stage .rig-arm-r{transform-origin:var(--sh-r,408px 392px)}
+.monster-stage .rig-bodywrap{transform-origin:300px 522px}
+.monster-stage .rig-head{transform-origin:300px 340px}
+.monster-stage .rig-eye{transform-origin:center;transform-box:fill-box;animation:mv7-blink 4.6s infinite}
+@keyframes mv7-blink{0%,92%,100%{transform:scaleY(1)}95%{transform:scaleY(.08)}}
+
+/* idle: gentle bob + arm sway */
+.anim-idle .rig-bodywrap{animation:mv7-bob 2.6s ease-in-out infinite}
+.anim-idle .rig-arm-l{animation:mv7-sway-l 2.6s ease-in-out infinite}
+.anim-idle .rig-arm-r{animation:mv7-sway-r 2.6s ease-in-out infinite}
+@keyframes mv7-bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-7px)}}
+@keyframes mv7-sway-l{0%,100%{transform:rotate(-4deg)}50%{transform:rotate(5deg)}}
+@keyframes mv7-sway-r{0%,100%{transform:rotate(4deg)}50%{transform:rotate(-5deg)}}
+
+/* clap: hands meet in front of the belly */
+.anim-clap .rig-arm-l{animation:mv7-clap-l .42s ease-in-out infinite alternate}
+.anim-clap .rig-arm-r{animation:mv7-clap-r .42s ease-in-out infinite alternate}
+.anim-clap .rig-bodywrap{animation:mv7-bob .42s ease-in-out infinite alternate}
+@keyframes mv7-clap-l{from{transform:rotate(-18deg)}to{transform:rotate(-80deg)}}
+@keyframes mv7-clap-r{from{transform:rotate(18deg)}to{transform:rotate(80deg)}}
+
+/* wave: right arm up, waving from the shoulder */
+.anim-wave .rig-arm-r{animation:mv7-wave 1s ease-in-out infinite}
+.anim-wave .rig-bodywrap{animation:mv7-bob 2s ease-in-out infinite}
+@keyframes mv7-wave{0%,100%{transform:rotate(-146deg)}50%{transform:rotate(-178deg)}}
+
+/* dance */
+.anim-dance .rig-bodywrap{animation:mv7-dance .9s ease-in-out infinite}
+.anim-dance .rig-arm-l{animation:mv7-dance-l .45s ease-in-out infinite alternate}
+.anim-dance .rig-arm-r{animation:mv7-dance-r .45s ease-in-out infinite alternate}
+@keyframes mv7-dance{0%,100%{transform:translate(-11px,0) rotate(-5deg)}50%{transform:translate(11px,-13px) rotate(5deg)}}
+@keyframes mv7-dance-l{from{transform:rotate(16deg)}to{transform:rotate(68deg)}}
+@keyframes mv7-dance-r{from{transform:rotate(-68deg)}to{transform:rotate(-16deg)}}
+
+/* jump */
+.anim-jump .rig-bodywrap{animation:mv7-jump .85s ease-in-out infinite}
+.anim-jump .rig-arm-l{animation:mv7-jump-l .85s ease-in-out infinite}
+.anim-jump .rig-arm-r{animation:mv7-jump-r .85s ease-in-out infinite}
+@keyframes mv7-jump{0%,100%{transform:translateY(0) scale(1.04,.94)}45%{transform:translateY(-88px) scale(.97,1.05)}}
+@keyframes mv7-jump-l{0%,100%{transform:rotate(0)}45%{transform:rotate(74deg)}}
+@keyframes mv7-jump-r{0%,100%{transform:rotate(0)}45%{transform:rotate(-74deg)}}
+
+/* spin: squash-turn */
+.anim-spin .rig-bodywrap{animation:mv7-spin 1s ease-in-out infinite}
+@keyframes mv7-spin{0%{transform:scaleX(1)}25%{transform:scaleX(.08)}50%{transform:scaleX(-1)}75%{transform:scaleX(-.08)}100%{transform:scaleX(1)}}
+
+/* giggle */
+.anim-giggle .rig-bodywrap{animation:mv7-giggle .36s ease-in-out infinite alternate}
+.anim-giggle .rig-head{animation:mv7-giggle-head .36s ease-in-out infinite alternate}
+.anim-giggle .rig-arm-l{transform:rotate(-62deg)}
+.anim-giggle .rig-arm-r{transform:rotate(62deg)}
+@keyframes mv7-giggle{from{transform:translateY(0) rotate(-2.5deg)}to{transform:translateY(-6px) rotate(2.5deg)}}
+@keyframes mv7-giggle-head{from{transform:rotate(-4deg)}to{transform:rotate(4deg)}}
+
+/* bounce */
+.anim-bounce .rig-bodywrap{animation:mv7-bounce .62s ease-in-out infinite}
+.anim-bounce .rig-arm-l{animation:mv7-bounce-l .62s ease-in-out infinite}
+.anim-bounce .rig-arm-r{animation:mv7-bounce-r .62s ease-in-out infinite}
+@keyframes mv7-bounce{0%,100%{transform:translateY(0) scale(1.05,.93)}50%{transform:translateY(-38px) scale(.98,1.04)}}
+@keyframes mv7-bounce-l{0%,100%{transform:rotate(0)}50%{transform:rotate(34deg)}}
+@keyframes mv7-bounce-r{0%,100%{transform:rotate(0)}50%{transform:rotate(-34deg)}}
+
+/* sleep: slow breathing, head nod, eyes closed */
+.anim-sleep .rig-bodywrap{animation:mv7-sleep 3.6s ease-in-out infinite}
+.anim-sleep .rig-head{animation:mv7-sleep-head 3.6s ease-in-out infinite}
+.anim-sleep .rig-eye{animation:none;transform:scaleY(.1)}
+@keyframes mv7-sleep{0%,100%{transform:translateY(3px) scale(1.01,.99)}50%{transform:translateY(-3px) scale(.995,1.01)}}
+@keyframes mv7-sleep-head{0%,100%{transform:rotate(3deg)}50%{transform:rotate(7deg)}}
+
+/* surprise (tap reaction, play once) */
+.anim-surprise .rig-bodywrap{animation:mv7-surprise .55s ease-out 1}
+.anim-surprise .rig-arm-l{animation:mv7-surprise-l .55s ease-out 1}
+.anim-surprise .rig-arm-r{animation:mv7-surprise-r .55s ease-out 1}
+@keyframes mv7-surprise{0%{transform:scale(1)}35%{transform:translateY(-26px) scale(.94,1.09)}70%{transform:scale(1.05,.94)}100%{transform:scale(1)}}
+@keyframes mv7-surprise-l{35%{transform:rotate(96deg)}}
+@keyframes mv7-surprise-r{35%{transform:rotate(-96deg)}}

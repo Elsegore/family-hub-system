@@ -11,6 +11,36 @@ service cloud.firestore {
     function isKid(familyId)    { return request.auth != null && member(familyId).role == 'kid'; }
     function isMember(familyId) { return request.auth != null && member(familyId).role in ['parent','kid','tv']; }
 
+    // Monster avatar safety: Clara may change monster/color and equip only
+    // items already in her owned list. stars/streakDays/owned stay parent-only.
+    function equippedOwned(owned, eq) {
+      return eq is map && owned is list
+        && (eq.get('hats', null) == null || eq.get('hats', null) in owned)
+        && (eq.get('clothes', null) == null || eq.get('clothes', null) in owned)
+        && (eq.get('face', null) == null || eq.get('face', null) in owned)
+        && (eq.get('props', null) == null || eq.get('props', null) in owned)
+        && (eq.get('pets', null) == null || eq.get('pets', null) in owned)
+        && (eq.get('backdrops', null) == null || eq.get('backdrops', null) in owned);
+    }
+    function equippedEmpty(eq) {
+      return eq is map
+        && eq.get('hats', null) == null && eq.get('clothes', null) == null
+        && eq.get('face', null) == null && eq.get('props', null) == null
+        && eq.get('pets', null) == null && eq.get('backdrops', null) == null;
+    }
+    function kidAvatarOk(oldData, newData) {
+      return ('avatar' in newData)
+        && newData.diff(oldData).affectedKeys().hasOnly(['avatar'])
+        && newData.avatar is map
+        && (
+          !('avatar' in oldData)
+            ? (newData.avatar.get('owned', []) == [] && equippedEmpty(newData.avatar.get('equipped', {})))
+            : (newData.avatar.diff(oldData.avatar).affectedKeys().hasOnly(['monster', 'color', 'equipped'])
+               && newData.avatar.get('owned', []) == oldData.avatar.get('owned', [])
+               && equippedOwned(oldData.avatar.get('owned', []), newData.avatar.get('equipped', {})))
+        );
+    }
+
     match /families/{familyId} {
       allow read: if isMember(familyId);
       allow write: if isParent(familyId);
@@ -50,15 +80,33 @@ service cloud.firestore {
         allow delete: if isParent(familyId);
       }
       // Star balance: parent writes only (approvals, reward spending, or a parent
-      // setting/adjusting the total directly in the Stars tab)
+      // setting/adjusting the total directly in the Stars tab).
+      // Clara (kid) may only update her avatar profile (monster, color,
+      // equipped) - setAvatar in shared/firebase.js validates equipped items
+      // are already owned before writing.
       match /clara/{doc} {
         allow read: if isMember(familyId);
-        allow write: if isParent(familyId);
+        allow update: if isParent(familyId) ||
+          (isKid(familyId) && doc == 'profile' && kidAvatarOk(resource.data, request.resource.data));
+        allow create: if isParent(familyId);
       }
       // History: parents add an entry when they approve chores/rewards; everyone reads
       match /history/{id} {
         allow read: if isMember(familyId);
         allow create, update, delete: if isParent(familyId);
+      }
+      // Push notification device tokens (native phone apps only). Parents and
+      // Clara register/remove their own phone token; parents can read/remove
+      // tokens. The notifications worker uses service-account access.
+      match /devices/{token} {
+        allow read: if isParent(familyId);
+        allow create, update: if request.auth != null
+          && (isParent(familyId) || isKid(familyId))
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.role in ['parent', 'kid']
+          && request.resource.data.platform == 'android';
+        allow delete: if isParent(familyId)
+          || (request.auth != null && isKid(familyId) && resource.data.uid == request.auth.uid);
       }
     }
   }

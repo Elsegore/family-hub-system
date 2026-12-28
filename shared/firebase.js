@@ -120,13 +120,29 @@ function normalizeHub(h){
   return out;
 }
 
+function normalizeShop(d){
+  var out = { priceOverrides:{}, hidden:[] };
+  if (d && typeof d === 'object') {
+    if (d.priceOverrides && typeof d.priceOverrides === 'object') {
+      Object.keys(d.priceOverrides).forEach(function(k){
+        var n = Number(d.priceOverrides[k]);
+        if (isFinite(n) && n > 0) out.priceOverrides[k] = Math.round(n);
+      });
+    }
+    if (Array.isArray(d.hidden)) out.hidden = d.hidden.filter(function(x){ return typeof x === 'string'; });
+  }
+  return out;
+}
+
 function blankState(){
   var seed = FH.seedState();
   return {
     version: 1,
     familyName: CFG.FAMILY_NAME || 'Family',
     members: [],
-    clara: { stars:0, streakDays:0 },
+    clara: { stars:0, streakDays:0, avatar: (seed.clara.avatar || FH.defaultAvatar()) },
+    shop: { priceOverrides:{}, hidden:[] },
+    notifications: FH.defaultNotificationSettings(),
     chores: [],
     submissions: [],
     rewards: [],
@@ -213,6 +229,16 @@ function attachListeners(){
     scheduleEmit();
   }, onErr));
 
+  listeners.push(f.collection('state').doc('shop').onSnapshot(function(doc){
+    liveState.shop = normalizeShop(doc.exists ? doc.data() : null);
+    scheduleEmit();
+  }, onErr));
+
+  listeners.push(f.collection('state').doc('notifications').onSnapshot(function(doc){
+    liveState.notifications = FH.normalizeNotificationSettings(doc.exists ? doc.data() : null);
+    scheduleEmit();
+  }, onErr));
+
   listeners.push(f.collection('chores').onSnapshot(function(qs){
     meta.gotChores = true;
     liveState.chores = qs.docs.map(docObj);
@@ -241,6 +267,8 @@ function attachListeners(){
       stars: Number((d && d.stars) || 0),
       streakDays: Number((d && d.streakDays) || 0)
     };
+    if (d && d.avatar) liveState.clara.avatar = d.avatar;
+    if (!liveState.clara.avatar) liveState.clara.avatar = FH.defaultAvatar();
     scheduleEmit();
   }, onErr));
 
@@ -463,22 +491,35 @@ function createRewardRequest(req){
       var rewardRef = f.collection('rewards').doc(req.rewardId);
       var claraRef = f.collection('clara').doc('profile');
       return tx.get(rewardRef).then(function(rDoc){
-        if (!rDoc.exists) throw new Error('Reward not found.');
-        var r = rDoc.data();
-        if (r.active === false) throw new Error('Reward not found.');
+        var r = null, itemId = null;
+        if (rDoc.exists) {
+          r = rDoc.data();
+          if (r.active === false) throw new Error('Reward not found.');
+        } else {
+          // Monster Pack catalog item (not seeded into rewards/)
+          var it = FH.findCatalogItem(liveState, req.rewardId);
+          if (!it) throw new Error('Reward not found.');
+          r = it;
+          itemId = req.rewardId;
+        }
         return tx.get(claraRef).then(function(cDoc){
-          var cur = cDoc.exists ? (Number(cDoc.data().stars) || 0) : 0;
+          var data = cDoc.exists ? (cDoc.data() || {}) : {};
+          var cur = Number(data.stars) || 0;
           var cost = Number(r.stars) || 0;
+          if (itemId && data.avatar && Array.isArray(data.avatar.owned) && data.avatar.owned.indexOf(itemId) >= 0)
+            throw new Error('You already own that item.');
           if (cur < cost) throw new Error('Not enough stars yet.');
           var id = req.id || ('req-' + Date.now());
-          tx.set(f.collection('rewardRequests').doc(id), clean({
+          var doc = {
             rewardId: req.rewardId,
             title: r.title,
             stars: cost,
             kidId: currentMember.id,
             status: 'waiting',
             createdAt: Date.now()
-          }));
+          };
+          if (itemId) doc.itemId = itemId;
+          tx.set(f.collection('rewardRequests').doc(id), clean(doc));
           return { ok:true, id:id };
         });
       });
@@ -503,12 +544,15 @@ function approveRewardRequest(requestId){
         var streak = claraDoc.exists ? (Number(claraDoc.data().streakDays) || 0) : 0;
         var cost = Number(req.stars) || 0;
         if (cur < cost) throw new Error('Not enough stars.');
+        var av = (claraDoc.exists && claraDoc.data().avatar) ? claraDoc.data().avatar : (liveState.clara && liveState.clara.avatar) || FH.defaultAvatar();
+        if (!Array.isArray(av.owned)) av.owned = [];
+        if (req.itemId && av.owned.indexOf(req.itemId) < 0) av.owned.push(req.itemId);
         tx.update(reqRef, {
           status: 'approved',
           approvedBy: currentMember.id,
           approvedAt: Date.now()
         });
-        tx.set(claraRef, { stars: cur - cost, streakDays: streak }, { merge:true });
+        tx.set(claraRef, { stars: cur - cost, streakDays: streak, avatar: av }, { merge:true });
         tx.set(histRef, {
           text: 'Reward: ' + (req.title || 'Reward') + ' -' + cost + ' stars',
           at: 'Just now',
@@ -550,9 +594,143 @@ function setStars(total){
   });
 }
 
+/* ---- Monster avatar (Clara-only changes: monster, color, equipped).
+   Only these avatar fields may change; equipped items must already be owned. */
+function avatarPatch(partial){
+  var allowedTop=['monster','color'];
+  var allowedEquip=['hats','clothes','face','props','pets','backdrops'];
+  var out={};
+  Object.keys(partial||{}).forEach(function(k){
+    if (allowedTop.indexOf(k)>=0) out['avatar.'+k]=partial[k];
+    else if (k.indexOf('avatar.equipped.')===0){
+      var cat=k.split('.')[2];
+      if (allowedEquip.indexOf(cat)<0) throw new Error('Bad equipped category: '+cat);
+      out[k]=partial[k];
+    } else throw new Error('Bad avatar field: '+k);
+  });
+  return out;
+}
+function setAvatar(partial){
+  var e = roleError(['kid'], 'Only Clara can change her monster.');
+  if (e) return Promise.reject(e);
+  var patch;
+  try { patch = avatarPatch(partial || {}); } catch (err) { return Promise.reject(err); }
+  if (!Object.keys(patch).length) return Promise.resolve({ ok:true });
+  return col('clara').doc('profile').get().then(function(doc){
+    var cur = doc.exists ? (doc.data() || {}) : {};
+    var av = (cur.avatar && typeof cur.avatar === 'object') ? cur.avatar : (liveState.clara && liveState.clara.avatar) || FH.defaultAvatar();
+    var next = { monster: av.monster || 'pip', color: av.color || null,
+      equipped: { hats: av.equipped && av.equipped.hats ? av.equipped.hats : null,
+        clothes: av.equipped && av.equipped.clothes ? av.equipped.clothes : null,
+        face: av.equipped && av.equipped.face ? av.equipped.face : null,
+        props: av.equipped && av.equipped.props ? av.equipped.props : null,
+        pets: av.equipped && av.equipped.pets ? av.equipped.pets : null,
+        backdrops: av.equipped && av.equipped.backdrops ? av.equipped.backdrops : null },
+      owned: av.owned ? av.owned.slice() : [] };
+    Object.keys(patch).forEach(function(k){
+      if (k.indexOf('avatar.equipped.')===0){
+        var cat = k.split('.')[2];
+        next.equipped[cat] = patch[k];
+      } else if (k.indexOf('avatar.')===0) {
+        next[k.slice('avatar.'.length)] = patch[k];
+      }
+    });
+    Object.keys(next.equipped).forEach(function(cat){
+      var v = next.equipped[cat];
+      if (v && next.owned.indexOf(v) < 0) throw new Error('Not owned: ' + v);
+    });
+    return col('clara').doc('profile').update(patch);
+  });
+}
+function updateAvatarEquipped(cat, itemId){
+  return setAvatar({ ['avatar.equipped.' + cat]: (itemId || null) });
+}
+function takeOffAvatarItem(cat){
+  return setAvatar({ ['avatar.equipped.' + cat]: null });
+}
+function sendBackRewardRequest(requestId){
+  var e = roleError(['parent'], 'Only a parent can send back.');
+  if (e) return Promise.reject(e);
+  var f = famRef();
+  return db.runTransaction(function(tx){
+    var reqRef = f.collection('rewardRequests').doc(requestId);
+    return tx.get(reqRef).then(function(reqDoc){
+      if (!reqDoc.exists) throw new Error('Nothing waiting with that id.');
+      var req = reqDoc.data();
+      if (req.status !== 'waiting') throw new Error('Nothing waiting with that id.');
+      tx.update(reqRef, { status: 'sent-back', message: 'Try again, please.', reviewedBy: currentMember.id, reviewedAt: Date.now() });
+      return { ok:true };
+    });
+  });
+}
+function giftItem(itemId){
+  var e = roleError(['parent'], 'Only a parent can gift.');
+  if (e) return Promise.reject(e);
+  var f = famRef();
+  return db.runTransaction(function(tx){
+    var claraRef = f.collection('clara').doc('profile');
+    return tx.get(claraRef).then(function(cDoc){
+      var cur = cDoc.exists ? (cDoc.data() || {}) : {};
+      var av = (cur.avatar && typeof cur.avatar === 'object') ? cur.avatar : (liveState.clara && liveState.clara.avatar) || FH.defaultAvatar();
+      if (!Array.isArray(av.owned)) av.owned = [];
+      if (av.owned.indexOf(itemId) < 0) av.owned.push(itemId);
+      tx.set(claraRef, { avatar: av }, { merge: true });
+      return { ok:true };
+    });
+  });
+}
+
 /* Parent-only: publish the TV-safe hub snapshot (built by shared/hub-json.js)
    to state/tv. The Roku hub worker reads this doc via public read and serves
    it as /hub.json. Only display-safe fields are in the snapshot. */
+/* Parent-only: monster item shop overrides (star prices, hidden items). */
+function saveShop(shop){
+  var e = roleError(['parent'], 'Only a parent can edit monster item prices.');
+  if (e) return Promise.reject(e);
+  return col('state').doc('shop').set(clean(normalizeShop(shop)));
+}
+
+/* Parent-only: save push notification preferences (state/notifications). */
+function saveNotifications(settings){
+  var e = roleError(['parent'], 'Only a parent can change notification settings.');
+  if (e) return Promise.reject(e);
+  return col('state').doc('notifications').set(clean(FH.normalizeNotificationSettings(settings)));
+}
+
+/* Phone (native shell) device token registration for push notifications.
+   Roles parent + kid only; TV shells never register. */
+function registerDevice(token, platform){
+  if (!currentUser || !currentMember) return Promise.reject(new Error('Sign in first.'));
+  if (currentMember.role !== 'parent' && currentMember.role !== 'kid')
+    return Promise.reject(new Error('Only parent and kid phones receive notifications.'));
+  if (!token || typeof token !== 'string') return Promise.reject(new Error('Missing device token.'));
+  return col('devices').doc(token).set(clean({
+    role: currentMember.role,
+    uid: currentUser.uid,
+    platform: platform || 'android',
+    updatedAt: Date.now()
+  }));
+}
+function removeDevice(token){
+  if (!token) return Promise.resolve();
+  return col('devices').doc(token).delete().catch(function(){});
+}
+
+/* Ask the notifications worker to fan out a push for an event. Never throws:
+   notifications are best-effort and must not block the chore/reward flow. */
+function notify(event, data){
+  var url = CFG.NOTIFY_WORKER_URL;
+  if (!url || !currentUser || typeof fetch === 'undefined') return Promise.resolve({ ok:false, skipped:true });
+  return currentUser.getIdToken().then(function(idToken){
+    return fetch(String(url).replace(/\/+$/, '') + '/notify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + idToken },
+      body: JSON.stringify({ familyId: CFG.FAMILY_ID, event: event, data: data || {} })
+    });
+  }).then(function(res){ return res.json().catch(function(){ return {}; }); })
+    .catch(function(){ return { ok:false }; });
+}
+
 function publishTvSnapshot(snapshot){
   var e = roleError(['parent'], 'Only a parent can update the TV hub.');
   if (e) return Promise.reject(e);
@@ -577,6 +755,8 @@ function seedFamily(){
       tx.set(themeRef, clean(seed.theme));
       tx.set(f.collection('state').doc('hub'), clean(seed.hub));
       tx.set(f.collection('clara').doc('profile'), clean(seed.clara));
+      tx.set(f.collection('state').doc('shop'), clean(seed.shop));
+      tx.set(f.collection('state').doc('notifications'), clean(seed.notifications));
       seed.chores.forEach(function(c){ tx.set(f.collection('chores').doc(c.id), clean(c)); });
       seed.rewards.forEach(function(r){ tx.set(f.collection('rewards').doc(r.id), clean(r)); });
       return { ok:true };
@@ -614,6 +794,16 @@ window.FamilyHubFirebase = {
   sendBackSubmission: sendBackSubmission,
   createRewardRequest: createRewardRequest,
   approveRewardRequest: approveRewardRequest,
+  sendBackRewardRequest: sendBackRewardRequest,
+  giftItem: giftItem,
+  saveShop: saveShop,
+  saveNotifications: saveNotifications,
+  registerDevice: registerDevice,
+  removeDevice: removeDevice,
+  notify: notify,
+  setAvatar: setAvatar,
+  updateAvatarEquipped: updateAvatarEquipped,
+  takeOffAvatarItem: takeOffAvatarItem,
   setStars: setStars
 };
 })();

@@ -7,6 +7,7 @@ window.FAMILY_HUB_CONFIG = {
   FAMILY_ID: 'mcvay',
   FAMILY_NAME: 'McVay',
   CALENDAR_WORKER_URL: 'https://family-calendar.family-hub-calendar-worker.workers.dev',
+  NOTIFY_WORKER_URL: 'https://family-hub-notify.family-hub-calendar-worker.workers.dev',
   firebase: {
     apiKey: 'AIzaSyCoRC5lGT4W3xvRqIlQL-_xb08fGofdTdw',
     authDomain: 'family-hub-f1b11.firebaseapp.com',

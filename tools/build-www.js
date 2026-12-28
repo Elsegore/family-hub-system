@@ -21,11 +21,27 @@ fs.mkdirSync(shared, { recursive: true });
 fs.copyFileSync(path.join(src, 'index.html'), path.join(out, 'index.html'));
 fs.copyFileSync(path.join(src, 'app.js'), path.join(out, 'app.js'));
 
-const sharedFiles = ['core.js', 'theme.css', 'firebase.js', 'firebase-config.js', 'calendar.js', 'grid.js', 'hub-json.js', 'updater.js'];
+const sharedFiles = ['core.js', 'theme.css', 'firebase.js', 'firebase-config.js', 'calendar.js', 'grid.js', 'hub-json.js', 'updater.js', 'notify.js'];
 for (const f of sharedFiles) {
   const p = path.join(root, 'shared', f);
   if (fs.existsSync(p)) fs.copyFileSync(p, path.join(shared, f));
 }
+
+// Copy shared/monsters/ (catalog.json, monster-avatar.js, monster-animations.css, monsters/, items/)
+function copyDirRecursive(srcDir, destDir) {
+  fs.mkdirSync(destDir, { recursive: true });
+  for (const entry of fs.readdirSync(srcDir, { withFileTypes: true })) {
+    const s = path.join(srcDir, entry.name);
+    const d = path.join(destDir, entry.name);
+    if (entry.isDirectory()) {
+      copyDirRecursive(s, d);
+    } else {
+      fs.copyFileSync(s, d);
+    }
+  }
+}
+const monstersSrc = path.join(root, 'shared', 'monsters');
+if (fs.existsSync(monstersSrc)) copyDirRecursive(monstersSrc, path.join(shared, 'monsters'));
 
 const htmlPath = path.join(out, 'index.html');
 const html = fs.readFileSync(htmlPath, 'utf8').replace(/\.\.\/shared\//g, './shared/');

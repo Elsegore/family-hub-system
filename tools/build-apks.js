@@ -101,7 +101,8 @@ function ensureDeps(appDir) {
   const need = [
     path.join(appDir, 'node_modules', '@capacitor', 'cli', 'package.json'),
     path.join(appDir, 'node_modules', '@capacitor', 'android', 'package.json'),
-    path.join(appDir, 'node_modules', '@capacitor', 'splash-screen', 'package.json')
+    path.join(appDir, 'node_modules', '@capacitor', 'splash-screen', 'package.json'),
+    path.join(appDir, 'node_modules', '@capacitor', 'push-notifications', 'package.json')
   ];
   if (need.every(function (p) { return fs.existsSync(p); })) return;
   log('Installing Capacitor packages (first run only)…');

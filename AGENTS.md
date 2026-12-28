@@ -23,8 +23,11 @@ Web apps are HTML/CSS/JS, Capacitor-ready. Demo mode = localStorage seed data.
 6. **No device control** (TV power/volume, bulbs, AC) in this version.
    "Control the TV" = control what the hub shows: pages/widgets/slideshow.
 7. **Bottom nav stays:** Home Chores Calendar Stars Rewards TV Family
-   (parent). Avatars inside Rewards. Mint/cream, dark green, white rounded
-   cards, pink chips, red accents unless the family theme says otherwise.
+   (parent); Home Chores Monster Stars Rewards Family (Clara — Monster replaces
+   Calendar on her phone; Calendar stays parent + TV). Monster items/avatars
+   live inside Rewards on parent and the Monster tab on Clara. Mint/cream, dark
+   green, white rounded cards, pink chips, red accents unless the family theme
+   says otherwise.
 8. **Mainly one hub page.** Extra pages = slideshow + night dim.
 9. Astro may later read/add/remind via the same Firestore; approvals and
    star spending always need a parent's say-so. Don't build auto-approve.
@@ -45,12 +48,15 @@ Web apps are HTML/CSS/JS, Capacitor-ready. Demo mode = localStorage seed data.
     device-code flow).
 
 ## Where things live
-- shared/core.js — seed data, roles, approve/redeem/theme logic (tested)
+- shared/core.js — seed data, roles, approve/redeem/theme/avatar/shop/notification-settings logic (tested)
 - shared/theme.css — shared look, CSS variables from theme
-- parent-app/app.js, clara-app/app.js — tabbed single-page apps
-- firebase/ — rules + data model; shared/firebase.js — wiring plan/stub
+- shared/monsters/ — Monster Pack v7 runtime (catalog.json, monster-avatar.js, monster-animations.css, SVG/PNG art)
+- parent-app/app.js, clara-app/app.js — tabbed single-page apps (Clara has Monster tab, no Calendar)
+- firebase/ — rules + data model; shared/firebase.js — live adapter (avatar/shop/devices/notifications)
 - calendar-worker/worker.js — iCal -> JSON, RRULE expanded for next 30 days (read-only)
-- shared/calendar.js — apps' calendar fetch/cache/format helper (uses CALENDAR_WORKER_URL)
+- notifications-worker/worker.js — FCM HTTP v1 push worker (POST /notify + 5-min cron: quiet hours, digest, chore reminders); FIREBASE_SERVICE_ACCOUNT secret only on Cloudflare
+- shared/notify.js — native Capacitor push wrapper (permission, token register, tap routing; browser no-op)
+- shared/calendar.js — parent app calendar fetch/cache/format helper (uses CALENDAR_WORKER_URL)
 - shared/hub-json.js + tools/build-hub-json.js — TV-safe hub snapshot builder
   (also used by parent-app publishTv() and the worker); CLI is optional preview
 - calendar-worker/hub.js + worker.js `GET /hub.json` — reads Firestore
@@ -68,4 +74,9 @@ Web apps are HTML/CSS/JS, Capacitor-ready. Demo mode = localStorage seed data.
   to a public GitHub release; `updates.json` points the in-app updater
   at the GitHub download URLs.
 - Shared web files copied by build-www.js: core.js, theme.css, firebase.js,
-  firebase-config.js, calendar.js, grid.js, hub-json.js, updater.js
+  firebase-config.js, calendar.js, grid.js, hub-json.js, updater.js, notify.js
+  (plus shared/monsters/ recursively)
+- Android shells include `@capacitor/push-notifications` v6 and
+  `android/app/google-services.json` (client config, safe to commit);
+  `google-services.json` is project-level with both Android app IDs.
+  `tools/build-apks.js` requires the push plugin in node_modules.

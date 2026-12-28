@@ -135,6 +135,24 @@ function renderLiveGate(){
   if (liveUser) document.getElementById('gate-out').onclick=function(){ FB.signOut().catch(liveFail); };
 }
 
+var notifyStarted = false;
+function startNotify(){
+  if(!live || !window.FamilyHubNotify) return;
+  window.FamilyHubNotify.start({
+    onTap: function(t){
+      var ok = ['home','chores','calendar','stars','rewards','tv','family'];
+      tab = ok.indexOf(t) >= 0 ? t : 'home';
+      render();
+    },
+    register: function(token, platform){
+      return (FB && FB.registerDevice) ? FB.registerDevice(token, platform) : null;
+    }
+  });
+}
+function notify(event, data){
+  if(!live || !FB || !FB.notify) return;
+  FB.notify(event, data).catch(function(){});
+}
 function startLive(){
   liveStage = 'loading';
   render();
@@ -165,6 +183,7 @@ function startLive(){
           });
       }
       publishTv();
+      if(liveStage==='ready' && !notifyStarted){ notifyStarted=true; startNotify(); }
       render();
     },
     onError: function(msg){
@@ -210,6 +229,7 @@ function wireApprovals(){
       FB.approveSubmission(id,stars).then(function(r){
         delete chosenStars[id];
         toast('Approved! Clara has '+r.balance+' stars');
+        notify('choreApproved',{ submissionId:id, choreId:s.choreId, title:s.title, stars:stars });
       }).catch(liveFail);
       return;
     }
@@ -217,8 +237,12 @@ function wireApprovals(){
     toast(r.ok?('Approved! Clara has '+r.balance+' stars'):r.error); save(); }; });
   app.querySelectorAll('[data-sendback]').forEach(function(b){ b.onclick=function(){
     var id=b.dataset.sendback;
+    var sub=waiting().find(function(x){return x.id===id;});
     if(live){
-      FB.sendBackSubmission(id,'Try again, please.').then(function(){ toast('Sent back to Clara'); }).catch(liveFail);
+      FB.sendBackSubmission(id,'Try again, please.').then(function(){
+        toast('Sent back to Clara');
+        notify('choreSentBack',{ submissionId:id, title:(sub&&sub.title)||'Chore', message:'Try again, please.' });
+      }).catch(liveFail);
       return;
     }
     var r=FH.sendBackSubmission(state,id,me,'Try again, please.');
@@ -248,7 +272,8 @@ function viewHome(){
    '<h2>Pending rewards</h2><div class="card">'+(wr.length?wr.map(function(r){
      return '<div class="row"><div class="grow"><div class="title">'+esc(r.title)+'</div>'+
      '<div class="meta">⭐ '+r.stars+' stars</div></div>'+
-     '<button class="btn btn-accent btn-sm" data-reward-ok="'+r.id+'">Approve</button></div>';
+     '<button class="btn btn-accent btn-sm" data-reward-ok="'+r.id+'">Approve</button>'+
+     '<button class="btn btn-soft btn-sm" data-reward-back="'+r.id+'">Send back</button></div>';
    }).join(''):'<div class="meta">No reward requests waiting right now.</div>')+'</div>'+
    '<div class="card" style="background:#123524;color:#eaffea"><div class="row"><div class="grow">'+
    '<div class="title">📺 Family Hub TV</div><div class="meta" style="color:#bfe3c8">Showing: '+
@@ -257,12 +282,21 @@ function viewHome(){
   wireApprovals();
   app.querySelectorAll('[data-reward-ok]').forEach(function(b){ b.onclick=function(){
     var id=b.dataset.rewardOk;
+    var rq=state.rewardRequests.find(function(x){return x.id===id;});
     if(live){
-      FB.approveRewardRequest(id).then(function(){ toast('Reward approved!'); }).catch(liveFail);
+      FB.approveRewardRequest(id).then(function(){
+        toast('Reward approved!');
+        notify('rewardApproved',{ requestId:id, title:(rq&&rq.title)||'Reward', stars:(rq&&rq.stars)||0, item:!!(rq&&rq.itemId) });
+      }).catch(liveFail);
       return;
     }
     var r=FH.approveRewardRequest(state,id,me);
     toast(r.ok?'Reward approved!':r.error); save(); }; });
+  app.querySelectorAll('[data-reward-back]').forEach(function(b){ b.onclick=function(){
+    var id=b.dataset.rewardBack;
+    if(live){ FB.sendBackRewardRequest(id).then(function(){ toast('Sent back to Clara'); }).catch(liveFail); return; }
+    var r=FH.sendBackRewardRequest(state,id,me);
+    toast(r.ok?'Sent back to Clara':r.error); save(); }; });
   document.getElementById('go-tv').onclick=function(){tab='tv';render();};
   document.getElementById('home-stars').onclick=function(){tab='stars';render();};
 }
@@ -400,11 +434,29 @@ function viewRewards(){
   }
   app.innerHTML='<h1>Rewards</h1><p class="sub">What stars can be traded for. Dollar values are parent-only pricing help.</p>'+
    '<h2>Rewards</h2>'+state.rewards.filter(function(r){return r.kind==='reward';}).map(rewardCard).join('')+
-   '<h2>Avatars · monster items</h2>'+state.rewards.filter(function(r){return r.kind==='avatar';}).map(rewardCard).join('')+
+   '<h2>Avatars · monster items</h2><p class="sub">Star prices for Clara\'s monster shop. Dollar values are parent-only pricing help. Hidden items disappear from her shop.</p>'+
+   (function(){
+     if(!MONSTER_CATALOG) return '';
+     var out='';
+     ['hats','clothes','face','props','pets','backdrops'].forEach(function(cat){
+       MONSTER_CATALOG.items.filter(function(x){return x.category===cat;}).forEach(function(raw){
+         var it=FH.findCatalogItem(state, raw.id) || {};
+         var hidden=((state.shop&&state.shop.hidden)||[]).indexOf(raw.id)>=0;
+         out+='<div class="card"><div class="row">'+
+           (it.png?'<div class="chip"><img src="'+esc(monsterBase()+it.png)+'" style="width:32px;height:32px"></div>':'')+
+           '<div class="grow"><div class="title">'+esc(it.title)+(hidden?' <span class="pill">Hidden</span>':'')+'</div>'+
+           '<div class="meta">⭐ '+it.stars+' stars · parent $'+FH.starValueDollars(it.stars)+'</div></div>'+
+           '<button class="btn btn-soft btn-sm" data-gift="'+it.id+'">Gift</button></div>'+
+           '<div class="row" style="margin-top:8px"><input type="number" min="1" value="'+it.stars+'" data-price-in="'+it.id+'" style="width:88px">'+
+           '<button class="btn btn-soft btn-sm" data-price-save="'+it.id+'">Save ⭐ price</button>'+
+           '<button class="btn btn-soft btn-sm" data-hide="'+it.id+'" data-hidden="'+(hidden?'1':'0')+'">'+(hidden?'Show':'Hide')+'</button></div></div>';
+       });
+     });
+     return out;
+   })()+
    '<h2>+ New reward</h2><div class="card"><label>Name</label><input id="nr-title" placeholder="Stay up 30 min late">'+
    '<label>Stars</label><input id="nr-stars" type="number" value="10" min="1">'+
    '<div class="meta" id="nr-value"></div>'+
-   '<label>Kind</label><select id="nr-kind"><option value="reward">Reward</option><option value="avatar">Avatar item</option></select>'+
    '<button class="btn btn-accent" id="nr-add">Add reward</button></div>';
   var starsIn=document.getElementById('nr-stars'), val=document.getElementById('nr-value');
   function upd(){ val.textContent='Parent-only value: about $'+FH.starValueDollars(Number(starsIn.value)||0); }
@@ -412,10 +464,35 @@ function viewRewards(){
   app.querySelectorAll('[data-rdel]').forEach(function(b){ b.onclick=function(){
     if(live){ FB.deleteReward(b.dataset.rdel).catch(liveFail); return; }
     state.rewards=state.rewards.filter(function(x){return x.id!==b.dataset.rdel;}); save(); }; });
+  app.querySelectorAll('[data-gift]').forEach(function(b){ b.onclick=function(){
+    if(live){ FB.giftItem(b.dataset.gift).catch(liveFail); return; }
+    var r=FH.giftItem(state,b.dataset.gift,me);
+    toast(r.ok?'Gifted '+b.dataset.gift:'Gift failed'); save(); }; });
+  function updateShop(mutator, msg){
+    if(live){
+      var shop=JSON.parse(JSON.stringify(state.shop||{priceOverrides:{},hidden:[]}));
+      var r=mutator({ shop: shop });
+      if(r && !r.ok){ toast(r.error); return; }
+      FB.saveShop(shop).then(function(){ if(msg) toast(msg); }).catch(liveFail);
+      return;
+    }
+    var res=mutator(state);
+    if(res && !res.ok){ toast(res.error); return; }
+    if(msg) toast(msg);
+    save();
+  }
+  app.querySelectorAll('[data-price-save]').forEach(function(b){ b.onclick=function(){
+    var id=b.dataset.priceSave;
+    var inp=app.querySelector('[data-price-in="'+id+'"]');
+    var val=inp?Number(inp.value):NaN;
+    updateShop(function(st){ return FH.setShopPrice(st,id,val); }, 'Price saved'); }; });
+  app.querySelectorAll('[data-hide]').forEach(function(b){ b.onclick=function(){
+    var id=b.dataset.hide, hide=b.dataset.hidden!=='1';
+    updateShop(function(st){ return FH.setShopHidden(st,id,hide); }, hide?'Hidden from Clara':'Shown in shop'); }; });
   document.getElementById('nr-add').onclick=function(){
     var title=document.getElementById('nr-title').value.trim(); if(!title){toast('Name it first');return;}
     var reward={id:'reward-'+Date.now(),title:title,icon:'🎁',
-      stars:Number(starsIn.value)||10,kind:document.getElementById('nr-kind').value,active:true};
+      stars:Number(starsIn.value)||10,kind:'reward',active:true};
     if(live){ FB.saveReward(reward).then(function(){toast('Reward added');}).catch(liveFail); return; }
     state.rewards.push(reward);
     toast('Reward added'); save(); };
@@ -678,6 +755,93 @@ function viewTv(){
     updateHub(function(h){h.shopping.push(v);}); };
 }
 
+function detectTz(){
+  try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch(e){ return ''; }
+}
+function notifySettings(){ return FH.normalizeNotificationSettings(state && state.notifications); }
+function notifyCard(){
+  var n = notifySettings();
+  var native = !!(window.FamilyHubNotify && window.FamilyHubNotify.supported && window.FamilyHubNotify.supported());
+  var st = (window.FamilyHubNotify && window.FamilyHubNotify.status) ? window.FamilyHubNotify.status() : { native:native };
+  var detected = detectTz();
+  var tz = n.timezone || detected || 'America/Chicago';
+  var modes = [['instant','Instant'],['digest','Daily digest'],['off','Off']];
+  var rows = FH.NOTIFY_EVENTS.map(function(ev){
+    return '<div class="row" style="align-items:center;margin:6px 0"><div class="grow"><strong>'+esc(ev.label)+'</strong>'+
+      '<div class="meta">'+esc(ev.audience)+'</div></div>'+
+      '<select data-nt-event="'+ev.key+'" style="max-width:132px">'+
+      modes.map(function(m){
+        return '<option value="'+m[0]+'"'+(n.events[ev.key]===m[0]?' selected':'')+'>'+m[1]+'</option>';
+      }).join('')+'</select></div>';
+  }).join('');
+  var statusTxt = native
+    ? (st.hasToken ? 'This phone is registered for pushes.' : (st.started ? 'Waiting for the push token…' : 'Allow notifications on this phone to receive pushes.'))
+    : 'Not in the phone app — pushes open in the installed Family Hub / Chore Stars apps. Settings still save for all phones.';
+  return '<div class="card" id="notify-card"><div class="title">🔔 Push notifications</div>'+
+    '<div class="meta">Stars only, never dollar values. Parents get chore/reward requests; Clara gets approvals and chore reminders. '+
+    'Quiet hours hold instant pushes; daily digest sends at the digest time.</div>'+
+    '<label><input type="checkbox" id="nt-enabled" '+(n.enabled?'checked':'')+'> Notifications on</label>'+
+    rows+
+    '<div class="grid2"><div><label>Quiet hours start</label><input type="time" id="nt-q-start" value="'+esc(n.quietHours.start)+'"></div>'+
+    '<div><label>Quiet hours end</label><input type="time" id="nt-q-end" value="'+esc(n.quietHours.end)+'"></div></div>'+
+    '<label><input type="checkbox" id="nt-q-enabled" '+(n.quietHours.enabled?'checked':'')+'> Hold pushes during quiet hours</label>'+
+    '<div class="grid2"><div><label>Daily digest time</label><input type="time" id="nt-digest" value="'+esc(n.digestTime)+'"></div>'+
+    '<div><label>Chore reminder (minutes before due)</label><input type="number" id="nt-remind" min="0" max="180" value="'+n.reminders.minutesBefore+'"></div></div>'+
+    '<label>Timezone (IANA name)</label><input id="nt-tz" value="'+esc(tz)+'">'+
+    '<div class="meta">This phone\'s timezone: '+esc(detected||'unknown')+'.</div>'+
+    '<button class="btn btn-accent" id="nt-save">Save notifications</button> '+
+    '<button class="btn btn-soft" id="nt-test">Send test push</button>'+
+    '<div class="meta" id="nt-status" style="margin-top:8px">'+esc(statusTxt)+'</div></div>';
+}
+function wireNotifications(){
+  var saveBtn=document.getElementById('nt-save');
+  if(!saveBtn) return;
+  saveBtn.onclick=function(){
+    var cur=notifySettings();
+    var next={
+      enabled: document.getElementById('nt-enabled').checked,
+      events: {},
+      quietHours: {
+        enabled: document.getElementById('nt-q-enabled').checked,
+        start: document.getElementById('nt-q-start').value || cur.quietHours.start,
+        end: document.getElementById('nt-q-end').value || cur.quietHours.end
+      },
+      digestTime: document.getElementById('nt-digest').value || cur.digestTime,
+      reminders: { minutesBefore: Number(document.getElementById('nt-remind').value) },
+      timezone: (document.getElementById('nt-tz').value || detectTz() || '').trim()
+    };
+    FH.NOTIFY_EVENTS.forEach(function(ev){
+      var sel=document.querySelector('[data-nt-event="'+ev.key+'"]');
+      next.events[ev.key]=sel?sel.value:cur.events[ev.key];
+    });
+    next=FH.normalizeNotificationSettings(next);
+    if(live){
+      FB.saveNotifications(next).then(function(){ toast('Notification settings saved 🔔'); }).catch(liveFail);
+      return;
+    }
+    state.notifications=next;
+    toast('Notification settings saved 🔔');
+    save();
+  };
+  var testBtn=document.getElementById('nt-test');
+  if(testBtn) testBtn.onclick=function(){
+    if(!live){
+      var isNative = !!(window.FamilyHubNotify && window.FamilyHubNotify.supported && window.FamilyHubNotify.supported());
+      toast(isNative ? 'Test pushes send from the live worker' : 'Push notifications work in the installed phone apps');
+      return;
+    }
+    testBtn.disabled=true;
+    FB.notify('test',{}).then(function(r){
+      testBtn.disabled=false;
+      if(r && r.ok){
+        toast(r.sent ? 'Test push sent to this phone 🔔' : 'Worker reached — no registered phone tokens for your role yet');
+      } else {
+        toast((r && r.error) || 'Notifications worker is not set up yet');
+      }
+    }).catch(function(){ testBtn.disabled=false; toast('Could not reach notifications worker'); });
+  };
+}
+
 function viewFamily(){
   var t=state.theme;
   var sug=FH.suggestPresetKey?FH.suggestPresetKey():null;
@@ -689,6 +853,7 @@ function viewFamily(){
    '<div class="card"><div class="title">App updates</div><div class="meta">Web changes update automatically when you reopen the app. '+
    'Native app updates show an Update available banner and install with one tap.</div>'+
    '<button class="btn btn-soft" id="check-updates" style="margin-top:10px">Check for updates</button></div>'+
+   notifyCard()+
    state.members.map(function(m){
      return '<div class="card"><div class="row"><div class="chip">'+m.avatar+'</div><div class="grow">'+
      '<div class="title">'+esc(m.name)+'</div><div class="meta">Role: '+esc(m.role)+'</div></div>'+
@@ -771,6 +936,7 @@ function viewFamily(){
     }
     state.theme=theme;
     toast('Theme applied everywhere ✨'); save(); };
+  wireNotifications();
   var resetBtn=document.getElementById('theme-reset');
   if(resetBtn) resetBtn.onclick=function(){ state=FH.resetDemo(); FH.saveState(state); toast('Demo reset'); render(); };
   var checkBtn=document.getElementById('check-updates');
@@ -790,6 +956,18 @@ function viewFamily(){
   };
 }
 
+function monsterBase(){
+  var s=document.querySelector('script[src*="shared/core.js"]');
+  if (s && s.src) return s.src.replace(/shared\/core\.js/,'')+'monsters/';
+  return '../shared/monsters/';
+}
+function loadMonsterCatalog(){
+  fetch(monsterBase()+'catalog.json').then(function(r){return r.json();}).then(function(c){
+    window.MONSTER_CATALOG=c;
+    if(state && (liveStage==='demo'||liveStage==='ready')) render();
+  }).catch(function(){});
+}
+loadMonsterCatalog();
 if(calClient) calClient.start();
 if(live){
   startLive();

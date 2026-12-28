@@ -1,0 +1,1211 @@
+{
+ "pack": "Chore Stars Monster Pack v7",
+ "canvas": 600,
+ "note": "Prices are in stars only. Never show a dollar value to Clara or on the TV.",
+ "colors": [
+  {
+   "id": "teal",
+   "body": "#2ec4b6",
+   "belly": "#d8f7f1"
+  },
+  {
+   "id": "pink",
+   "body": "#ff8fab",
+   "belly": "#ffe3ec"
+  },
+  {
+   "id": "purple",
+   "body": "#9b7ede",
+   "belly": "#e9e2fb"
+  },
+  {
+   "id": "orange",
+   "body": "#ffb35c",
+   "belly": "#fff0d9"
+  },
+  {
+   "id": "blue",
+   "body": "#5cb8ff",
+   "belly": "#e0f2ff"
+  },
+  {
+   "id": "green",
+   "body": "#7ed957",
+   "belly": "#eafbe0"
+  },
+  {
+   "id": "red",
+   "body": "#ff6b6b",
+   "belly": "#ffe3e3"
+  },
+  {
+   "id": "yellow",
+   "body": "#ffd93d",
+   "belly": "#fff7d1"
+  },
+  {
+   "id": "mint",
+   "body": "#8fe3c0",
+   "belly": "#e6fff3"
+  },
+  {
+   "id": "lavender",
+   "body": "#c3a6ff",
+   "belly": "#f1eaff"
+  },
+  {
+   "id": "peach",
+   "body": "#ffb59e",
+   "belly": "#ffece5"
+  },
+  {
+   "id": "sky",
+   "body": "#7fd8f7",
+   "belly": "#e6f9ff"
+  }
+ ],
+ "monsters": [
+  {
+   "id": "pip",
+   "name": "Pip",
+   "desc": "Round teal buddy with bouncy antennae",
+   "default_color": "teal",
+   "svg": "monsters/pip.svg",
+   "png": "monsters/pip.png",
+   "anchors": {
+    "hat_y": 188,
+    "head_w": 234,
+    "eye_dx": 54,
+    "eye_y": 292,
+    "mouth_y": 362,
+    "shoulder_dx": 132,
+    "shoulder_y": 392,
+    "body_w": 300
+   }
+  },
+  {
+   "id": "momo",
+   "name": "Momo",
+   "desc": "Sweet pink monster with cat ears and a heart belly",
+   "default_color": "pink",
+   "svg": "monsters/momo.svg",
+   "png": "monsters/momo.png",
+   "anchors": {
+    "hat_y": 196,
+    "head_w": 251,
+    "eye_dx": 57,
+    "eye_y": 298,
+    "mouth_y": 366,
+    "shoulder_dx": 143,
+    "shoulder_y": 392,
+    "body_w": 322
+   }
+  },
+  {
+   "id": "bibo",
+   "name": "Bibo",
+   "desc": "Chonky purple monster with tiny horns and spots",
+   "default_color": "purple",
+   "svg": "monsters/bibo.svg",
+   "png": "monsters/bibo.png",
+   "anchors": {
+    "hat_y": 182,
+    "head_w": 268,
+    "eye_dx": 62,
+    "eye_y": 288,
+    "mouth_y": 360,
+    "shoulder_dx": 154,
+    "shoulder_y": 392,
+    "body_w": 344
+   }
+  },
+  {
+   "id": "sunny",
+   "name": "Sunny",
+   "desc": "Tall orange monster with a leaf sprout and freckles",
+   "default_color": "orange",
+   "svg": "monsters/sunny.svg",
+   "png": "monsters/sunny.png",
+   "anchors": {
+    "hat_y": 180,
+    "head_w": 225,
+    "eye_dx": 50,
+    "eye_y": 284,
+    "mouth_y": 356,
+    "shoulder_dx": 126,
+    "shoulder_y": 392,
+    "body_w": 288
+   }
+  }
+ ],
+ "items": [
+  {
+   "id": "party-hat",
+   "name": "Party Hat",
+   "category": "hats",
+   "price_stars": 8,
+   "svg": "items/hats/party-hat.svg",
+   "png": "items/hats/party-hat.png",
+   "fitted": {
+    "pip": {
+     "svg": "items/fitted/pip/party-hat.svg",
+     "png": "items/fitted/pip/party-hat.png"
+    },
+    "momo": {
+     "svg": "items/fitted/momo/party-hat.svg",
+     "png": "items/fitted/momo/party-hat.png"
+    },
+    "bibo": {
+     "svg": "items/fitted/bibo/party-hat.svg",
+     "png": "items/fitted/bibo/party-hat.png"
+    },
+    "sunny": {
+     "svg": "items/fitted/sunny/party-hat.svg",
+     "png": "items/fitted/sunny/party-hat.png"
+    }
+   }
+  },
+  {
+   "id": "crown",
+   "name": "Gold Crown",
+   "category": "hats",
+   "price_stars": 25,
+   "svg": "items/hats/crown.svg",
+   "png": "items/hats/crown.png",
+   "fitted": {
+    "pip": {
+     "svg": "items/fitted/pip/crown.svg",
+     "png": "items/fitted/pip/crown.png"
+    },
+    "momo": {
+     "svg": "items/fitted/momo/crown.svg",
+     "png": "items/fitted/momo/crown.png"
+    },
+    "bibo": {
+     "svg": "items/fitted/bibo/crown.svg",
+     "png": "items/fitted/bibo/crown.png"
+    },
+    "sunny": {
+     "svg": "items/fitted/sunny/crown.svg",
+     "png": "items/fitted/sunny/crown.png"
+    }
+   }
+  },
+  {
+   "id": "cap",
+   "name": "Star Cap",
+   "category": "hats",
+   "price_stars": 10,
+   "svg": "items/hats/cap.svg",
+   "png": "items/hats/cap.png",
+   "fitted": {
+    "pip": {
+     "svg": "items/fitted/pip/cap.svg",
+     "png": "items/fitted/pip/cap.png"
+    },
+    "momo": {
+     "svg": "items/fitted/momo/cap.svg",
+     "png": "items/fitted/momo/cap.png"
+    },
+    "bibo": {
+     "svg": "items/fitted/bibo/cap.svg",
+     "png": "items/fitted/bibo/cap.png"
+    },
+    "sunny": {
+     "svg": "items/fitted/sunny/cap.svg",
+     "png": "items/fitted/sunny/cap.png"
+    }
+   }
+  },
+  {
+   "id": "bow",
+   "name": "Big Bow",
+   "category": "hats",
+   "price_stars": 8,
+   "svg": "items/hats/bow.svg",
+   "png": "items/hats/bow.png",
+   "fitted": {
+    "pip": {
+     "svg": "items/fitted/pip/bow.svg",
+     "png": "items/fitted/pip/bow.png"
+    },
+    "momo": {
+     "svg": "items/fitted/momo/bow.svg",
+     "png": "items/fitted/momo/bow.png"
+    },
+    "bibo": {
+     "svg": "items/fitted/bibo/bow.svg",
+     "png": "items/fitted/bibo/bow.png"
+    },
+    "sunny": {
+     "svg": "items/fitted/sunny/bow.svg",
+     "png": "items/fitted/sunny/bow.png"
+    }
+   }
+  },
+  {
+   "id": "flower",
+   "name": "Flower",
+   "category": "hats",
+   "price_stars": 6,
+   "svg": "items/hats/flower.svg",
+   "png": "items/hats/flower.png",
+   "fitted": {
+    "pip": {
+     "svg": "items/fitted/pip/flower.svg",
+     "png": "items/fitted/pip/flower.png"
+    },
+    "momo": {
+     "svg": "items/fitted/momo/flower.svg",
+     "png": "items/fitted/momo/flower.png"
+    },
+    "bibo": {
+     "svg": "items/fitted/bibo/flower.svg",
+     "png": "items/fitted/bibo/flower.png"
+    },
+    "sunny": {
+     "svg": "items/fitted/sunny/flower.svg",
+     "png": "items/fitted/sunny/flower.png"
+    }
+   }
+  },
+  {
+   "id": "wizard-hat",
+   "name": "Wizard Hat",
+   "category": "hats",
+   "price_stars": 20,
+   "svg": "items/hats/wizard-hat.svg",
+   "png": "items/hats/wizard-hat.png",
+   "fitted": {
+    "pip": {
+     "svg": "items/fitted/pip/wizard-hat.svg",
+     "png": "items/fitted/pip/wizard-hat.png"
+    },
+    "momo": {
+     "svg": "items/fitted/momo/wizard-hat.svg",
+     "png": "items/fitted/momo/wizard-hat.png"
+    },
+    "bibo": {
+     "svg": "items/fitted/bibo/wizard-hat.svg",
+     "png": "items/fitted/bibo/wizard-hat.png"
+    },
+    "sunny": {
+     "svg": "items/fitted/sunny/wizard-hat.svg",
+     "png": "items/fitted/sunny/wizard-hat.png"
+    }
+   }
+  },
+  {
+   "id": "chef-hat",
+   "name": "Chef Hat",
+   "category": "hats",
+   "price_stars": 15,
+   "svg": "items/hats/chef-hat.svg",
+   "png": "items/hats/chef-hat.png",
+   "fitted": {
+    "pip": {
+     "svg": "items/fitted/pip/chef-hat.svg",
+     "png": "items/fitted/pip/chef-hat.png"
+    },
+    "momo": {
+     "svg": "items/fitted/momo/chef-hat.svg",
+     "png": "items/fitted/momo/chef-hat.png"
+    },
+    "bibo": {
+     "svg": "items/fitted/bibo/chef-hat.svg",
+     "png": "items/fitted/bibo/chef-hat.png"
+    },
+    "sunny": {
+     "svg": "items/fitted/sunny/chef-hat.svg",
+     "png": "items/fitted/sunny/chef-hat.png"
+    }
+   }
+  },
+  {
+   "id": "santa-hat",
+   "name": "Santa Hat",
+   "category": "hats",
+   "price_stars": 12,
+   "svg": "items/hats/santa-hat.svg",
+   "png": "items/hats/santa-hat.png",
+   "fitted": {
+    "pip": {
+     "svg": "items/fitted/pip/santa-hat.svg",
+     "png": "items/fitted/pip/santa-hat.png"
+    },
+    "momo": {
+     "svg": "items/fitted/momo/santa-hat.svg",
+     "png": "items/fitted/momo/santa-hat.png"
+    },
+    "bibo": {
+     "svg": "items/fitted/bibo/santa-hat.svg",
+     "png": "items/fitted/bibo/santa-hat.png"
+    },
+    "sunny": {
+     "svg": "items/fitted/sunny/santa-hat.svg",
+     "png": "items/fitted/sunny/santa-hat.png"
+    }
+   }
+  },
+  {
+   "id": "bunny-ears",
+   "name": "Bunny Ears",
+   "category": "hats",
+   "price_stars": 12,
+   "svg": "items/hats/bunny-ears.svg",
+   "png": "items/hats/bunny-ears.png",
+   "fitted": {
+    "pip": {
+     "svg": "items/fitted/pip/bunny-ears.svg",
+     "png": "items/fitted/pip/bunny-ears.png"
+    },
+    "momo": {
+     "svg": "items/fitted/momo/bunny-ears.svg",
+     "png": "items/fitted/momo/bunny-ears.png"
+    },
+    "bibo": {
+     "svg": "items/fitted/bibo/bunny-ears.svg",
+     "png": "items/fitted/bibo/bunny-ears.png"
+    },
+    "sunny": {
+     "svg": "items/fitted/sunny/bunny-ears.svg",
+     "png": "items/fitted/sunny/bunny-ears.png"
+    }
+   }
+  },
+  {
+   "id": "halo",
+   "name": "Halo",
+   "category": "hats",
+   "price_stars": 18,
+   "svg": "items/hats/halo.svg",
+   "png": "items/hats/halo.png",
+   "fitted": {
+    "pip": {
+     "svg": "items/fitted/pip/halo.svg",
+     "png": "items/fitted/pip/halo.png"
+    },
+    "momo": {
+     "svg": "items/fitted/momo/halo.svg",
+     "png": "items/fitted/momo/halo.png"
+    },
+    "bibo": {
+     "svg": "items/fitted/bibo/halo.svg",
+     "png": "items/fitted/bibo/halo.png"
+    },
+    "sunny": {
+     "svg": "items/fitted/sunny/halo.svg",
+     "png": "items/fitted/sunny/halo.png"
+    }
+   }
+  },
+  {
+   "id": "beanie",
+   "name": "Beanie",
+   "category": "hats",
+   "price_stars": 10,
+   "svg": "items/hats/beanie.svg",
+   "png": "items/hats/beanie.png",
+   "fitted": {
+    "pip": {
+     "svg": "items/fitted/pip/beanie.svg",
+     "png": "items/fitted/pip/beanie.png"
+    },
+    "momo": {
+     "svg": "items/fitted/momo/beanie.svg",
+     "png": "items/fitted/momo/beanie.png"
+    },
+    "bibo": {
+     "svg": "items/fitted/bibo/beanie.svg",
+     "png": "items/fitted/bibo/beanie.png"
+    },
+    "sunny": {
+     "svg": "items/fitted/sunny/beanie.svg",
+     "png": "items/fitted/sunny/beanie.png"
+    }
+   }
+  },
+  {
+   "id": "pirate-hat",
+   "name": "Pirate Hat",
+   "category": "hats",
+   "price_stars": 22,
+   "svg": "items/hats/pirate-hat.svg",
+   "png": "items/hats/pirate-hat.png",
+   "fitted": {
+    "pip": {
+     "svg": "items/fitted/pip/pirate-hat.svg",
+     "png": "items/fitted/pip/pirate-hat.png"
+    },
+    "momo": {
+     "svg": "items/fitted/momo/pirate-hat.svg",
+     "png": "items/fitted/momo/pirate-hat.png"
+    },
+    "bibo": {
+     "svg": "items/fitted/bibo/pirate-hat.svg",
+     "png": "items/fitted/bibo/pirate-hat.png"
+    },
+    "sunny": {
+     "svg": "items/fitted/sunny/pirate-hat.svg",
+     "png": "items/fitted/sunny/pirate-hat.png"
+    }
+   }
+  },
+  {
+   "id": "star-tee",
+   "name": "Star Tee",
+   "category": "clothes",
+   "price_stars": 8,
+   "svg": "items/clothes/star-tee.svg",
+   "png": "items/clothes/star-tee.png",
+   "fitted": {
+    "pip": {
+     "svg": "items/fitted/pip/star-tee.svg",
+     "png": "items/fitted/pip/star-tee.png"
+    },
+    "momo": {
+     "svg": "items/fitted/momo/star-tee.svg",
+     "png": "items/fitted/momo/star-tee.png"
+    },
+    "bibo": {
+     "svg": "items/fitted/bibo/star-tee.svg",
+     "png": "items/fitted/bibo/star-tee.png"
+    },
+    "sunny": {
+     "svg": "items/fitted/sunny/star-tee.svg",
+     "png": "items/fitted/sunny/star-tee.png"
+    }
+   }
+  },
+  {
+   "id": "hoodie",
+   "name": "Hoodie",
+   "category": "clothes",
+   "price_stars": 15,
+   "svg": "items/clothes/hoodie.svg",
+   "png": "items/clothes/hoodie.png",
+   "fitted": {
+    "pip": {
+     "svg": "items/fitted/pip/hoodie.svg",
+     "png": "items/fitted/pip/hoodie.png"
+    },
+    "momo": {
+     "svg": "items/fitted/momo/hoodie.svg",
+     "png": "items/fitted/momo/hoodie.png"
+    },
+    "bibo": {
+     "svg": "items/fitted/bibo/hoodie.svg",
+     "png": "items/fitted/bibo/hoodie.png"
+    },
+    "sunny": {
+     "svg": "items/fitted/sunny/hoodie.svg",
+     "png": "items/fitted/sunny/hoodie.png"
+    }
+   }
+  },
+  {
+   "id": "dress",
+   "name": "Heart Dress",
+   "category": "clothes",
+   "price_stars": 18,
+   "svg": "items/clothes/dress.svg",
+   "png": "items/clothes/dress.png",
+   "fitted": {
+    "pip": {
+     "svg": "items/fitted/pip/dress.svg",
+     "png": "items/fitted/pip/dress.png"
+    },
+    "momo": {
+     "svg": "items/fitted/momo/dress.svg",
+     "png": "items/fitted/momo/dress.png"
+    },
+    "bibo": {
+     "svg": "items/fitted/bibo/dress.svg",
+     "png": "items/fitted/bibo/dress.png"
+    },
+    "sunny": {
+     "svg": "items/fitted/sunny/dress.svg",
+     "png": "items/fitted/sunny/dress.png"
+    }
+   }
+  },
+  {
+   "id": "overalls",
+   "name": "Overalls",
+   "category": "clothes",
+   "price_stars": 15,
+   "svg": "items/clothes/overalls.svg",
+   "png": "items/clothes/overalls.png",
+   "fitted": {
+    "pip": {
+     "svg": "items/fitted/pip/overalls.svg",
+     "png": "items/fitted/pip/overalls.png"
+    },
+    "momo": {
+     "svg": "items/fitted/momo/overalls.svg",
+     "png": "items/fitted/momo/overalls.png"
+    },
+    "bibo": {
+     "svg": "items/fitted/bibo/overalls.svg",
+     "png": "items/fitted/bibo/overalls.png"
+    },
+    "sunny": {
+     "svg": "items/fitted/sunny/overalls.svg",
+     "png": "items/fitted/sunny/overalls.png"
+    }
+   }
+  },
+  {
+   "id": "hero-suit",
+   "name": "Superhero Suit",
+   "category": "clothes",
+   "price_stars": 30,
+   "svg": "items/clothes/hero-suit.svg",
+   "png": "items/clothes/hero-suit.png",
+   "fitted": {
+    "pip": {
+     "svg": "items/fitted/pip/hero-suit.svg",
+     "png": "items/fitted/pip/hero-suit.png"
+    },
+    "momo": {
+     "svg": "items/fitted/momo/hero-suit.svg",
+     "png": "items/fitted/momo/hero-suit.png"
+    },
+    "bibo": {
+     "svg": "items/fitted/bibo/hero-suit.svg",
+     "png": "items/fitted/bibo/hero-suit.png"
+    },
+    "sunny": {
+     "svg": "items/fitted/sunny/hero-suit.svg",
+     "png": "items/fitted/sunny/hero-suit.png"
+    }
+   }
+  },
+  {
+   "id": "pajamas",
+   "name": "Star Pajamas",
+   "category": "clothes",
+   "price_stars": 14,
+   "svg": "items/clothes/pajamas.svg",
+   "png": "items/clothes/pajamas.png",
+   "fitted": {
+    "pip": {
+     "svg": "items/fitted/pip/pajamas.svg",
+     "png": "items/fitted/pip/pajamas.png"
+    },
+    "momo": {
+     "svg": "items/fitted/momo/pajamas.svg",
+     "png": "items/fitted/momo/pajamas.png"
+    },
+    "bibo": {
+     "svg": "items/fitted/bibo/pajamas.svg",
+     "png": "items/fitted/bibo/pajamas.png"
+    },
+    "sunny": {
+     "svg": "items/fitted/sunny/pajamas.svg",
+     "png": "items/fitted/sunny/pajamas.png"
+    }
+   }
+  },
+  {
+   "id": "sweater",
+   "name": "Stripe Sweater",
+   "category": "clothes",
+   "price_stars": 14,
+   "svg": "items/clothes/sweater.svg",
+   "png": "items/clothes/sweater.png",
+   "fitted": {
+    "pip": {
+     "svg": "items/fitted/pip/sweater.svg",
+     "png": "items/fitted/pip/sweater.png"
+    },
+    "momo": {
+     "svg": "items/fitted/momo/sweater.svg",
+     "png": "items/fitted/momo/sweater.png"
+    },
+    "bibo": {
+     "svg": "items/fitted/bibo/sweater.svg",
+     "png": "items/fitted/bibo/sweater.png"
+    },
+    "sunny": {
+     "svg": "items/fitted/sunny/sweater.svg",
+     "png": "items/fitted/sunny/sweater.png"
+    }
+   }
+  },
+  {
+   "id": "tutu",
+   "name": "Tutu",
+   "category": "clothes",
+   "price_stars": 20,
+   "svg": "items/clothes/tutu.svg",
+   "png": "items/clothes/tutu.png",
+   "fitted": {
+    "pip": {
+     "svg": "items/fitted/pip/tutu.svg",
+     "png": "items/fitted/pip/tutu.png"
+    },
+    "momo": {
+     "svg": "items/fitted/momo/tutu.svg",
+     "png": "items/fitted/momo/tutu.png"
+    },
+    "bibo": {
+     "svg": "items/fitted/bibo/tutu.svg",
+     "png": "items/fitted/bibo/tutu.png"
+    },
+    "sunny": {
+     "svg": "items/fitted/sunny/tutu.svg",
+     "png": "items/fitted/sunny/tutu.png"
+    }
+   }
+  },
+  {
+   "id": "jacket",
+   "name": "Jacket",
+   "category": "clothes",
+   "price_stars": 22,
+   "svg": "items/clothes/jacket.svg",
+   "png": "items/clothes/jacket.png",
+   "fitted": {
+    "pip": {
+     "svg": "items/fitted/pip/jacket.svg",
+     "png": "items/fitted/pip/jacket.png"
+    },
+    "momo": {
+     "svg": "items/fitted/momo/jacket.svg",
+     "png": "items/fitted/momo/jacket.png"
+    },
+    "bibo": {
+     "svg": "items/fitted/bibo/jacket.svg",
+     "png": "items/fitted/bibo/jacket.png"
+    },
+    "sunny": {
+     "svg": "items/fitted/sunny/jacket.svg",
+     "png": "items/fitted/sunny/jacket.png"
+    }
+   }
+  },
+  {
+   "id": "apron",
+   "name": "Chef Apron",
+   "category": "clothes",
+   "price_stars": 12,
+   "svg": "items/clothes/apron.svg",
+   "png": "items/clothes/apron.png",
+   "fitted": {
+    "pip": {
+     "svg": "items/fitted/pip/apron.svg",
+     "png": "items/fitted/pip/apron.png"
+    },
+    "momo": {
+     "svg": "items/fitted/momo/apron.svg",
+     "png": "items/fitted/momo/apron.png"
+    },
+    "bibo": {
+     "svg": "items/fitted/bibo/apron.svg",
+     "png": "items/fitted/bibo/apron.png"
+    },
+    "sunny": {
+     "svg": "items/fitted/sunny/apron.svg",
+     "png": "items/fitted/sunny/apron.png"
+    }
+   }
+  },
+  {
+   "id": "jersey",
+   "name": "Team Jersey",
+   "category": "clothes",
+   "price_stars": 16,
+   "svg": "items/clothes/jersey.svg",
+   "png": "items/clothes/jersey.png",
+   "fitted": {
+    "pip": {
+     "svg": "items/fitted/pip/jersey.svg",
+     "png": "items/fitted/pip/jersey.png"
+    },
+    "momo": {
+     "svg": "items/fitted/momo/jersey.svg",
+     "png": "items/fitted/momo/jersey.png"
+    },
+    "bibo": {
+     "svg": "items/fitted/bibo/jersey.svg",
+     "png": "items/fitted/bibo/jersey.png"
+    },
+    "sunny": {
+     "svg": "items/fitted/sunny/jersey.svg",
+     "png": "items/fitted/sunny/jersey.png"
+    }
+   }
+  },
+  {
+   "id": "raincoat",
+   "name": "Raincoat",
+   "category": "clothes",
+   "price_stars": 14,
+   "svg": "items/clothes/raincoat.svg",
+   "png": "items/clothes/raincoat.png",
+   "fitted": {
+    "pip": {
+     "svg": "items/fitted/pip/raincoat.svg",
+     "png": "items/fitted/pip/raincoat.png"
+    },
+    "momo": {
+     "svg": "items/fitted/momo/raincoat.svg",
+     "png": "items/fitted/momo/raincoat.png"
+    },
+    "bibo": {
+     "svg": "items/fitted/bibo/raincoat.svg",
+     "png": "items/fitted/bibo/raincoat.png"
+    },
+    "sunny": {
+     "svg": "items/fitted/sunny/raincoat.svg",
+     "png": "items/fitted/sunny/raincoat.png"
+    }
+   }
+  },
+  {
+   "id": "glasses-round",
+   "name": "Round Glasses",
+   "category": "face",
+   "price_stars": 8,
+   "svg": "items/face/glasses-round.svg",
+   "png": "items/face/glasses-round.png",
+   "fitted": {
+    "pip": {
+     "svg": "items/fitted/pip/glasses-round.svg",
+     "png": "items/fitted/pip/glasses-round.png"
+    },
+    "momo": {
+     "svg": "items/fitted/momo/glasses-round.svg",
+     "png": "items/fitted/momo/glasses-round.png"
+    },
+    "bibo": {
+     "svg": "items/fitted/bibo/glasses-round.svg",
+     "png": "items/fitted/bibo/glasses-round.png"
+    },
+    "sunny": {
+     "svg": "items/fitted/sunny/glasses-round.svg",
+     "png": "items/fitted/sunny/glasses-round.png"
+    }
+   }
+  },
+  {
+   "id": "glasses-star",
+   "name": "Star Glasses",
+   "category": "face",
+   "price_stars": 15,
+   "svg": "items/face/glasses-star.svg",
+   "png": "items/face/glasses-star.png",
+   "fitted": {
+    "pip": {
+     "svg": "items/fitted/pip/glasses-star.svg",
+     "png": "items/fitted/pip/glasses-star.png"
+    },
+    "momo": {
+     "svg": "items/fitted/momo/glasses-star.svg",
+     "png": "items/fitted/momo/glasses-star.png"
+    },
+    "bibo": {
+     "svg": "items/fitted/bibo/glasses-star.svg",
+     "png": "items/fitted/bibo/glasses-star.png"
+    },
+    "sunny": {
+     "svg": "items/fitted/sunny/glasses-star.svg",
+     "png": "items/fitted/sunny/glasses-star.png"
+    }
+   }
+  },
+  {
+   "id": "glasses-heart",
+   "name": "Heart Glasses",
+   "category": "face",
+   "price_stars": 15,
+   "svg": "items/face/glasses-heart.svg",
+   "png": "items/face/glasses-heart.png",
+   "fitted": {
+    "pip": {
+     "svg": "items/fitted/pip/glasses-heart.svg",
+     "png": "items/fitted/pip/glasses-heart.png"
+    },
+    "momo": {
+     "svg": "items/fitted/momo/glasses-heart.svg",
+     "png": "items/fitted/momo/glasses-heart.png"
+    },
+    "bibo": {
+     "svg": "items/fitted/bibo/glasses-heart.svg",
+     "png": "items/fitted/bibo/glasses-heart.png"
+    },
+    "sunny": {
+     "svg": "items/fitted/sunny/glasses-heart.svg",
+     "png": "items/fitted/sunny/glasses-heart.png"
+    }
+   }
+  },
+  {
+   "id": "sunglasses",
+   "name": "Sunglasses",
+   "category": "face",
+   "price_stars": 12,
+   "svg": "items/face/sunglasses.svg",
+   "png": "items/face/sunglasses.png",
+   "fitted": {
+    "pip": {
+     "svg": "items/fitted/pip/sunglasses.svg",
+     "png": "items/fitted/pip/sunglasses.png"
+    },
+    "momo": {
+     "svg": "items/fitted/momo/sunglasses.svg",
+     "png": "items/fitted/momo/sunglasses.png"
+    },
+    "bibo": {
+     "svg": "items/fitted/bibo/sunglasses.svg",
+     "png": "items/fitted/bibo/sunglasses.png"
+    },
+    "sunny": {
+     "svg": "items/fitted/sunny/sunglasses.svg",
+     "png": "items/fitted/sunny/sunglasses.png"
+    }
+   }
+  },
+  {
+   "id": "mustache",
+   "name": "Mustache",
+   "category": "face",
+   "price_stars": 6,
+   "svg": "items/face/mustache.svg",
+   "png": "items/face/mustache.png",
+   "fitted": {
+    "pip": {
+     "svg": "items/fitted/pip/mustache.svg",
+     "png": "items/fitted/pip/mustache.png"
+    },
+    "momo": {
+     "svg": "items/fitted/momo/mustache.svg",
+     "png": "items/fitted/momo/mustache.png"
+    },
+    "bibo": {
+     "svg": "items/fitted/bibo/mustache.svg",
+     "png": "items/fitted/bibo/mustache.png"
+    },
+    "sunny": {
+     "svg": "items/fitted/sunny/mustache.svg",
+     "png": "items/fitted/sunny/mustache.png"
+    }
+   }
+  },
+  {
+   "id": "hero-mask",
+   "name": "Hero Mask",
+   "category": "face",
+   "price_stars": 18,
+   "svg": "items/face/hero-mask.svg",
+   "png": "items/face/hero-mask.png",
+   "fitted": {
+    "pip": {
+     "svg": "items/fitted/pip/hero-mask.svg",
+     "png": "items/fitted/pip/hero-mask.png"
+    },
+    "momo": {
+     "svg": "items/fitted/momo/hero-mask.svg",
+     "png": "items/fitted/momo/hero-mask.png"
+    },
+    "bibo": {
+     "svg": "items/fitted/bibo/hero-mask.svg",
+     "png": "items/fitted/bibo/hero-mask.png"
+    },
+    "sunny": {
+     "svg": "items/fitted/sunny/hero-mask.svg",
+     "png": "items/fitted/sunny/hero-mask.png"
+    }
+   }
+  },
+  {
+   "id": "clown-nose",
+   "name": "Clown Nose",
+   "category": "face",
+   "price_stars": 6,
+   "svg": "items/face/clown-nose.svg",
+   "png": "items/face/clown-nose.png",
+   "fitted": {
+    "pip": {
+     "svg": "items/fitted/pip/clown-nose.svg",
+     "png": "items/fitted/pip/clown-nose.png"
+    },
+    "momo": {
+     "svg": "items/fitted/momo/clown-nose.svg",
+     "png": "items/fitted/momo/clown-nose.png"
+    },
+    "bibo": {
+     "svg": "items/fitted/bibo/clown-nose.svg",
+     "png": "items/fitted/bibo/clown-nose.png"
+    },
+    "sunny": {
+     "svg": "items/fitted/sunny/clown-nose.svg",
+     "png": "items/fitted/sunny/clown-nose.png"
+    }
+   }
+  },
+  {
+   "id": "monocle",
+   "name": "Monocle",
+   "category": "face",
+   "price_stars": 20,
+   "svg": "items/face/monocle.svg",
+   "png": "items/face/monocle.png",
+   "fitted": {
+    "pip": {
+     "svg": "items/fitted/pip/monocle.svg",
+     "png": "items/fitted/pip/monocle.png"
+    },
+    "momo": {
+     "svg": "items/fitted/momo/monocle.svg",
+     "png": "items/fitted/momo/monocle.png"
+    },
+    "bibo": {
+     "svg": "items/fitted/bibo/monocle.svg",
+     "png": "items/fitted/bibo/monocle.png"
+    },
+    "sunny": {
+     "svg": "items/fitted/sunny/monocle.svg",
+     "png": "items/fitted/sunny/monocle.png"
+    }
+   }
+  },
+  {
+   "id": "balloon",
+   "name": "Heart Balloon",
+   "category": "props",
+   "price_stars": 10,
+   "svg": "items/props/balloon.svg",
+   "png": "items/props/balloon.png"
+  },
+  {
+   "id": "wand",
+   "name": "Magic Wand",
+   "category": "props",
+   "price_stars": 18,
+   "svg": "items/props/wand.svg",
+   "png": "items/props/wand.png"
+  },
+  {
+   "id": "icecream",
+   "name": "Ice Cream",
+   "category": "props",
+   "price_stars": 8,
+   "svg": "items/props/icecream.svg",
+   "png": "items/props/icecream.png"
+  },
+  {
+   "id": "book",
+   "name": "Story Book",
+   "category": "props",
+   "price_stars": 10,
+   "svg": "items/props/book.svg",
+   "png": "items/props/book.png"
+  },
+  {
+   "id": "guitar",
+   "name": "Guitar",
+   "category": "props",
+   "price_stars": 30,
+   "svg": "items/props/guitar.svg",
+   "png": "items/props/guitar.png"
+  },
+  {
+   "id": "teddy",
+   "name": "Teddy Bear",
+   "category": "props",
+   "price_stars": 20,
+   "svg": "items/props/teddy.svg",
+   "png": "items/props/teddy.png"
+  },
+  {
+   "id": "umbrella",
+   "name": "Umbrella",
+   "category": "props",
+   "price_stars": 14,
+   "svg": "items/props/umbrella.svg",
+   "png": "items/props/umbrella.png"
+  },
+  {
+   "id": "flag",
+   "name": "Star Flag",
+   "category": "props",
+   "price_stars": 10,
+   "svg": "items/props/flag.svg",
+   "png": "items/props/flag.png"
+  },
+  {
+   "id": "cupcake",
+   "name": "Cupcake",
+   "category": "props",
+   "price_stars": 8,
+   "svg": "items/props/cupcake.svg",
+   "png": "items/props/cupcake.png"
+  },
+  {
+   "id": "bubbles",
+   "name": "Bubbles",
+   "category": "props",
+   "price_stars": 10,
+   "svg": "items/props/bubbles.svg",
+   "png": "items/props/bubbles.png"
+  },
+  {
+   "id": "skateboard",
+   "name": "Skateboard",
+   "category": "props",
+   "price_stars": 25,
+   "svg": "items/props/skateboard.svg",
+   "png": "items/props/skateboard.png"
+  },
+  {
+   "id": "microphone",
+   "name": "Microphone",
+   "category": "props",
+   "price_stars": 20,
+   "svg": "items/props/microphone.svg",
+   "png": "items/props/microphone.png"
+  },
+  {
+   "id": "kitten",
+   "name": "Kitten",
+   "category": "pets",
+   "price_stars": 60,
+   "svg": "items/pets/kitten.svg",
+   "png": "items/pets/kitten.png"
+  },
+  {
+   "id": "puppy",
+   "name": "Puppy",
+   "category": "pets",
+   "price_stars": 60,
+   "svg": "items/pets/puppy.svg",
+   "png": "items/pets/puppy.png"
+  },
+  {
+   "id": "bunny",
+   "name": "Bunny",
+   "category": "pets",
+   "price_stars": 55,
+   "svg": "items/pets/bunny.svg",
+   "png": "items/pets/bunny.png"
+  },
+  {
+   "id": "chick",
+   "name": "Chick",
+   "category": "pets",
+   "price_stars": 45,
+   "svg": "items/pets/chick.svg",
+   "png": "items/pets/chick.png"
+  },
+  {
+   "id": "frog",
+   "name": "Frog",
+   "category": "pets",
+   "price_stars": 45,
+   "svg": "items/pets/frog.svg",
+   "png": "items/pets/frog.png"
+  },
+  {
+   "id": "dragon",
+   "name": "Baby Dragon",
+   "category": "pets",
+   "price_stars": 90,
+   "svg": "items/pets/dragon.svg",
+   "png": "items/pets/dragon.png"
+  },
+  {
+   "id": "meadow",
+   "name": "Meadow",
+   "category": "backdrops",
+   "price_stars": 12,
+   "svg": "items/backdrops/meadow.svg",
+   "png": "items/backdrops/meadow.png"
+  },
+  {
+   "id": "beach",
+   "name": "Beach",
+   "category": "backdrops",
+   "price_stars": 15,
+   "svg": "items/backdrops/beach.svg",
+   "png": "items/backdrops/beach.png"
+  },
+  {
+   "id": "night",
+   "name": "Starry Night",
+   "category": "backdrops",
+   "price_stars": 15,
+   "svg": "items/backdrops/night.svg",
+   "png": "items/backdrops/night.png"
+  },
+  {
+   "id": "rainbow",
+   "name": "Rainbow",
+   "category": "backdrops",
+   "price_stars": 18,
+   "svg": "items/backdrops/rainbow.svg",
+   "png": "items/backdrops/rainbow.png"
+  },
+  {
+   "id": "snow",
+   "name": "Snow Day",
+   "category": "backdrops",
+   "price_stars": 12,
+   "svg": "items/backdrops/snow.svg",
+   "png": "items/backdrops/snow.png"
+  },
+  {
+   "id": "forest",
+   "name": "Forest",
+   "category": "backdrops",
+   "price_stars": 12,
+   "svg": "items/backdrops/forest.svg",
+   "png": "items/backdrops/forest.png"
+  },
+  {
+   "id": "space",
+   "name": "Outer Space",
+   "category": "backdrops",
+   "price_stars": 20,
+   "svg": "items/backdrops/space.svg",
+   "png": "items/backdrops/space.png"
+  },
+  {
+   "id": "birthday",
+   "name": "Birthday Party",
+   "category": "backdrops",
+   "price_stars": 18,
+   "svg": "items/backdrops/birthday.svg",
+   "png": "items/backdrops/birthday.png"
+  },
+  {
+   "id": "underwater",
+   "name": "Under the Sea",
+   "category": "backdrops",
+   "price_stars": 18,
+   "svg": "items/backdrops/underwater.svg",
+   "png": "items/backdrops/underwater.png"
+  },
+  {
+   "id": "sunset",
+   "name": "Sunset",
+   "category": "backdrops",
+   "price_stars": 15,
+   "svg": "items/backdrops/sunset.svg",
+   "png": "items/backdrops/sunset.png"
+  }
+ ],
+ "animations": [
+  "idle",
+  "clap",
+  "wave",
+  "dance",
+  "jump",
+  "spin",
+  "giggle",
+  "bounce",
+  "sleep",
+  "surprise"
+ ]
+}

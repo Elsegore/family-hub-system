@@ -1,4 +1,5 @@
 node_modules/
+monster-pack-v7/
 .wrangler/
 dist/
 .gradle/

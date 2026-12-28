@@ -202,7 +202,7 @@ async function openApp(store, email, label){
   // ---- parent seeds starter data once ----
   await tj.api.seedFamily();
   await waitFor(function(){
-    return tj.state.chores.length === 5 && tj.state.rewards.length === 8 &&
+    return tj.state.chores.length === 5 && tj.state.rewards.length === 5 &&
       tj.state.clara.stars === 37 && tj.state.theme.name === 'Christmas';
   }, 'seed data visible in TJ state');
   assert.strictEqual(tj.state.familyName, 'McVay');
@@ -212,7 +212,7 @@ async function openApp(store, email, label){
   // ---- Clara signs in on a separate browser ----
   const clara = await openApp(store, 'clara@x.com', 'Clara');
   await waitFor(function(){
-    return clara.state && clara.state.chores.length === 5 && clara.state.rewards.length === 8;
+    return clara.state && clara.state.chores.length === 5 && clara.state.rewards.length === 5;
   }, 'Clara gets live family data');
   assert.strictEqual(clara.api.role(), 'kid');
   assert.ok(clara.state.members.some(function(m){ return m.role === 'parent'; }));
@@ -390,9 +390,9 @@ async function openApp(store, email, label){
   await waitFor(function(){
     return clara.state.chores.some(function(c){ return c.id === 'chore-new'; });
   }, 'new chore sync');
-  await mom.api.deleteReward('sparkle-trail');
+  await mom.api.deleteReward('movie');
   await waitFor(function(){
-    return !clara.state.rewards.some(function(r){ return r.id === 'sparkle-trail'; });
+    return !clara.state.rewards.some(function(r){ return r.id === 'movie'; });
   }, 'deleted reward sync');
 
   // ---- no dollar values stored anywhere in Firestore ----

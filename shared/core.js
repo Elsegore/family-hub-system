@@ -15,6 +15,206 @@
     birthday:  { name:'Birthday', bg:'#fdeef6', bg2:'#e8f3fd', card:'#ffffff', ink:'#3d1454', muted:'#7d6b8a', accent:'#d9046c', chip:'#fde8f3', gold:'#ffb703', background:{type:'gradient', value:'linear-gradient(160deg,#fdeef6,#e3f0fd)', overlay:0} }
   };
 
+  /* Monster avatar profile: monster id, color id, equipped items by
+     category (hats, clothes, face, props, pets, backdrops), owned item ids.
+     Clara can only change monster/color/equipped (and only items she owns). */
+  function defaultAvatar() {
+    return {
+      monster: 'pip',
+      color: null,
+      equipped: { hats: null, clothes: null, face: null, props: null, pets: null, backdrops: null },
+      owned: []
+    };
+  }
+  function cloneAvatar(a) {
+    if (!a) return defaultAvatar();
+    return {
+      monster: a.monster || 'pip',
+      color: a.color || null,
+      equipped: {
+        hats: a.equipped && a.equipped.hats ? a.equipped.hats : null,
+        clothes: a.equipped && a.equipped.clothes ? a.equipped.clothes : null,
+        face: a.equipped && a.equipped.face ? a.equipped.face : null,
+        props: a.equipped && a.equipped.props ? a.equipped.props : null,
+        pets: a.equipped && a.equipped.pets ? a.equipped.pets : null,
+        backdrops: a.equipped && a.equipped.backdrops ? a.equipped.backdrops : null
+      },
+      owned: a.owned ? a.owned.slice() : []
+    };
+  }
+
+  /* ---- Monster Pack v7 catalog access (loaded by the app from catalog.json) ---- */
+  function getCatalog(){
+    if (typeof global !== 'undefined' && global.MONSTER_CATALOG) return global.MONSTER_CATALOG;
+    if (typeof window !== 'undefined' && window.MONSTER_CATALOG) return window.MONSTER_CATALOG;
+    return null;
+  }
+
+  function catalogToReward(it, starsOverride) {
+    return { id: it.id, title: it.name, stars: (starsOverride != null) ? starsOverride : (it.price_stars || 0),
+      icon: null, kind: 'avatar', active: true, category: it.category,
+      png: it.png, svg: it.svg, fitted: it.fitted || null };
+  }
+  function findCatalogItem(state, id) {
+    var cat = getCatalog();
+    if (!cat || !Array.isArray(cat.items)) return null;
+    var it = cat.items.find(function(x){ return x.id === id; });
+    if (!it) return null;
+    var stars = it.price_stars || 0;
+    if (state && state.shop && state.shop.priceOverrides && Object.prototype.hasOwnProperty.call(state.shop.priceOverrides, id)) {
+      stars = state.shop.priceOverrides[id];
+    }
+    return catalogToReward(it, stars);
+  }
+
+  function getItemList(state, category) {
+    var cat = getCatalog();
+    if (!cat || !Array.isArray(cat.items)) return [];
+    var out = [];
+    cat.items.forEach(function(it){
+      if (it.category !== category) return;
+      if (state && state.shop && state.shop.hidden && state.shop.hidden.indexOf(it.id) >= 0) return;
+      var stars = it.price_stars || 0;
+      if (state && state.shop && state.shop.priceOverrides && Object.prototype.hasOwnProperty.call(state.shop.priceOverrides, it.id)) {
+        stars = state.shop.priceOverrides[it.id];
+      }
+      out.push(catalogToReward(it, stars));
+    });
+    return out;
+  }
+
+  function isOwned(state, itemId) {
+    var av = state && state.clara && state.clara.avatar;
+    return !!(av && av.owned && av.owned.indexOf(itemId) >= 0);
+  }
+
+  function wearItem(state, category, itemId) {
+    if (!isOwned(state, itemId)) return { ok:false, error:'Not owned yet.' };
+    if (state.clara.avatar.equipped[category] === itemId) return { ok:true };
+    state.clara.avatar.equipped[category] = itemId;
+    return { ok:true };
+  }
+
+  function takeOffItem(state, category) {
+    if (state.clara.avatar.equipped[category] == null) return { ok:true };
+    state.clara.avatar.equipped[category] = null;
+    return { ok:true };
+  }
+
+  function grantItem(state, itemId) {
+    if (!isOwned(state, itemId)) state.clara.avatar.owned.push(itemId);
+    return { ok:true };
+  }
+
+  function sendBackRewardRequest(state, requestId, parentId, message) {
+    if (!canApprove(state,parentId)) return { ok:false, error:'Only a parent can send back.' };
+    var req = state.rewardRequests.find(function(x){return x.id===requestId;});
+    if (!req || req.status!=='waiting') return { ok:false, error:'Nothing waiting with that id.' };
+    req.status='sent-back'; req.message=message||'Try again, please.';
+    return { ok:true };
+  }
+
+  function giftItem(state, itemId, parentId) {
+    if (!canApprove(state,parentId)) return { ok:false, error:'Only a parent can gift.' };
+    var r = findCatalogItem(state, itemId);
+    if (!r) return { ok:false, error:'Item not found.' };
+    if (!isOwned(state, itemId)) state.clara.avatar.owned.push(itemId);
+    state.history.unshift({ id:'h-'+Date.now(), text:'Gift: '+r.title+' for Clara\'s monster', at:'Just now' });
+    return { ok:true };
+  }
+
+  function ensureShop(state) {
+    if (!state.shop) state.shop = { priceOverrides: {}, hidden: [] };
+    if (!state.shop.priceOverrides) state.shop.priceOverrides = {};
+    if (!Array.isArray(state.shop.hidden)) state.shop.hidden = [];
+    return state.shop;
+  }
+
+  /* Parent-only (enforced by caller role): change an item's star price.
+     Matching the catalog price clears the override. Stars only — no dollars. */
+  function setShopPrice(state, itemId, stars) {
+    var n = Number(stars);
+    if (!isFinite(n) || n < 1) return { ok:false, error:'Price must be 1 star or more.' };
+    n = Math.round(n);
+    var cat = getCatalog();
+    var base = null;
+    if (cat && Array.isArray(cat.items)) {
+      var it = cat.items.find(function(x){ return x.id === itemId; });
+      if (it) base = it.price_stars;
+    }
+    var shop = ensureShop(state);
+    if (base != null && n === base) delete shop.priceOverrides[itemId];
+    else shop.priceOverrides[itemId] = n;
+    return { ok:true, price:n };
+  }
+
+  /* Parent-only: hide/show an item in Clara's shop. */
+  function setShopHidden(state, itemId, hidden) {
+    var shop = ensureShop(state);
+    var i = shop.hidden.indexOf(itemId);
+    if (hidden && i < 0) shop.hidden.push(itemId);
+    else if (!hidden && i >= 0) shop.hidden.splice(i, 1);
+    return { ok:true };
+  }
+
+  /* ---- Push notification preferences (shared theme-style doc in live mode:
+     families/{id}/state/notifications). Per event: 'instant' | 'digest' | 'off'.
+     Settings are family-wide; the worker enforces quiet hours + digests. ---- */
+  var NOTIFY_MODES = ['instant', 'digest', 'off'];
+  var NOTIFY_EVENTS = [
+    { key:'choreSubmitted',  label:'Chore submitted',       audience:'Parents' },
+    { key:'rewardRequested', label:'Reward / item requested', audience:'Parents' },
+    { key:'choreApproved',   label:'Chore approved',        audience:'Clara' },
+    { key:'choreSentBack',   label:'Chore sent back',       audience:'Clara' },
+    { key:'rewardApproved',  label:'Reward / item approved', audience:'Clara' },
+    { key:'choreReminder',   label:'Chore due reminder',    audience:'Clara' }
+  ];
+  function validClock(v, fallback) {
+    return (typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v)) ? v : fallback;
+  }
+  function defaultNotificationSettings() {
+    return {
+      enabled: true,
+      events: {
+        choreSubmitted: 'instant',
+        rewardRequested: 'instant',
+        choreApproved: 'instant',
+        choreSentBack: 'instant',
+        rewardApproved: 'instant',
+        choreReminder: 'instant'
+      },
+      quietHours: { enabled: true, start: '20:30', end: '07:00' },
+      digestTime: '18:00',
+      reminders: { minutesBefore: 30 },
+      timezone: ''
+    };
+  }
+  function normalizeNotificationSettings(raw) {
+    var out = defaultNotificationSettings();
+    if (!raw || typeof raw !== 'object') return out;
+    out.enabled = raw.enabled !== false;
+    if (raw.events && typeof raw.events === 'object') {
+      NOTIFY_EVENTS.forEach(function(ev){
+        var m = raw.events[ev.key];
+        out.events[ev.key] = NOTIFY_MODES.indexOf(m) >= 0 ? m : out.events[ev.key];
+      });
+    }
+    if (raw.quietHours && typeof raw.quietHours === 'object') {
+      out.quietHours.enabled = raw.quietHours.enabled !== false;
+      out.quietHours.start = validClock(raw.quietHours.start, out.quietHours.start);
+      out.quietHours.end = validClock(raw.quietHours.end, out.quietHours.end);
+    }
+    out.digestTime = validClock(raw.digestTime, out.digestTime);
+    if (raw.reminders && typeof raw.reminders === 'object') {
+      var mb = Number(raw.reminders.minutesBefore);
+      out.reminders.minutesBefore = (isFinite(mb) && mb >= 0 && mb <= 180) ? Math.round(mb) : out.reminders.minutesBefore;
+    }
+    if (typeof raw.timezone === 'string' && raw.timezone.length <= 64 && /^[A-Za-z0-9_+\-\/]+$/.test(raw.timezone)) {
+      out.timezone = raw.timezone;
+    }
+    return out;
+  }
+
   function seedState() {
     return {
       version: 1,
@@ -25,7 +225,9 @@
         { id:'clara',       name:'Clara',    role:'kid',    avatar:'👾' },
         { id:'tv-hub',      name:'Family Hub TV', role:'tv', avatar:'📺' }
       ],
-      clara: { stars: 37, streakDays: 5 },
+      clara: { stars: 37, streakDays: 5, avatar: defaultAvatar() },
+      shop: { priceOverrides: {}, hidden: [] },
+      notifications: defaultNotificationSettings(),
       chores: [
         { id:'brush-teeth', title:'Brush teeth before bed', icon:'🪥', stars:3, schedule:'Every day', days:[0,1,2,3,4,5,6], dueTime:'8:45 PM', assignee:'clara', active:true, addedBy:'Dad' },
         { id:'dishes', title:'Dishes', icon:'🧽', stars:5, schedule:'Every day', days:[0,1,2,3,4,5,6], dueTime:'7:00 PM', assignee:'clara', active:true, addedBy:'Dad' },
@@ -41,10 +243,7 @@
         { id:'movie', title:'Movie theater trip', icon:'🎬', stars:40, kind:'reward', active:true },
         { id:'pizza', title:'Pizza night', icon:'🍕', stars:20, kind:'reward', active:true },
         { id:'game-night', title:'Family Game Night', icon:'🎮', stars:10, kind:'reward', active:true },
-        { id:'chore-free', title:'Chore free card', icon:'🎟️', stars:15, kind:'reward', active:true },
-        { id:'santa-hat', title:'Santa hat for your monster', icon:'🎅', stars:5, kind:'avatar', active:true },
-        { id:'puppy-pal', title:'Puppy Pal monster buddy', icon:'🐶', stars:30, kind:'avatar', active:true },
-        { id:'sparkle-trail', title:'Sparkle trail', icon:'✨', stars:8, kind:'avatar', active:true }
+        { id:'chore-free', title:'Chore free card', icon:'🎟️', stars:15, kind:'reward', active:true }
       ],
       rewardRequests: [],
       history: [
@@ -121,9 +320,12 @@
 
   function requestReward(state, rewardId, kidId) {
     var r = state.rewards.find(function(x){return x.id===rewardId;});
-    if (!r || !r.active) return { ok:false, error:'Reward not found.' };
+    if (!r && typeof MONSTER_CATALOG !== 'undefined' && MONSTER_CATALOG) r = findCatalogItem(state, rewardId);
+    if (!r || r.active === false) return { ok:false, error:'Reward not found.' };
+    if (findCatalogItem(state, rewardId) && isOwned(state, rewardId)) return { ok:false, error:'You already own that item.' };
     if (state.clara.stars < r.stars) return { ok:false, error:'Not enough stars yet.', needed:r.stars-state.clara.stars };
-    var req = { id:'req-'+Date.now(), rewardId:rewardId, title:r.title, stars:r.stars, kidId:kidId, status:'waiting' };
+    var req = { id:'req-'+Date.now(), rewardId:rewardId, title:r.title, stars:r.stars, kidId:kidId, status:'waiting',
+      itemId: (findCatalogItem(state, rewardId) ? rewardId : null) };
     state.rewardRequests.push(req);
     return { ok:true, request:req };
   }
@@ -135,7 +337,13 @@
     if (state.clara.stars < req.stars) return { ok:false, error:'Not enough stars.' };
     state.clara.stars -= req.stars;
     req.status='approved'; req.approvedBy=parentId;
-    state.history.unshift({ id:'h-'+Date.now(), text:'Reward: '+req.title+' -'+req.stars+' stars', at:'Just now' });
+    var r = findCatalogItem(state, req.rewardId);
+    if (r || req.itemId) {
+      grantItem(state, req.itemId || req.rewardId);
+      state.history.unshift({ id:'h-'+Date.now(), text:'Reward: '+req.title+' -'+req.stars+' stars', at:'Just now' });
+    } else {
+      state.history.unshift({ id:'h-'+Date.now(), text:'Reward: '+req.title+' -'+req.stars+' stars', at:'Just now' });
+    }
     return { ok:true, balance:state.clara.stars };
   }
 
@@ -181,7 +389,14 @@
   function loadState() {
     try {
       var raw = global.localStorage && global.localStorage.getItem(STORE_KEY);
-      if (raw) return JSON.parse(raw);
+      if (raw) {
+        var s = JSON.parse(raw);
+        if (!s.clara) s.clara = { stars:0, streakDays:0 };
+        if (!s.clara.avatar) s.clara.avatar = defaultAvatar();
+        if (!s.notifications) s.notifications = defaultNotificationSettings();
+        if (!s.shop) s.shop = { priceOverrides: {}, hidden: [] };
+        return s;
+      }
     } catch (e) {}
     return seedState();
   }
@@ -211,7 +426,16 @@
     memberById:memberById, isParent:isParent, canApprove:canApprove, canEditTheme:canEditTheme,
     canControlTv:canControlTv, canSubmitChore:canSubmitChore, submitChore:submitChore,
     approveSubmission:approveSubmission, sendBackSubmission:sendBackSubmission,
-    requestReward:requestReward, approveRewardRequest:approveRewardRequest, setStars:setStars,
+    requestReward:requestReward, approveRewardRequest:approveRewardRequest,
+    sendBackRewardRequest:sendBackRewardRequest,
+    defaultAvatar:defaultAvatar, cloneAvatar:cloneAvatar,
+    NOTIFY_MODES:NOTIFY_MODES, NOTIFY_EVENTS:NOTIFY_EVENTS,
+    defaultNotificationSettings:defaultNotificationSettings,
+    normalizeNotificationSettings:normalizeNotificationSettings,
+    getItemList:getItemList, findCatalogItem:findCatalogItem, isOwned:isOwned,
+    wearItem:wearItem, takeOffItem:takeOffItem, grantItem:grantItem,
+    giftItem:giftItem, setShopPrice:setShopPrice, setShopHidden:setShopHidden,
+    setStars:setStars,
     starValueDollars:starValueDollars, themeCssVars:themeCssVars, applyTheme:applyTheme,
     loadState:loadState, saveState:saveState, resetDemo:resetDemo, onExternalChange:onExternalChange };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

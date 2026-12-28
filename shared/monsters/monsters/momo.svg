@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600" class="monster-svg" data-monster="momo">
+<defs>
+<radialGradient id="body" cx="38%" cy="28%" r="85%">
+ <stop offset="0%" stop-color="#ffc1d0"/><stop offset="45%" stop-color="#ff8fab"/>
+ <stop offset="82%" stop-color="#d1758c"/><stop offset="100%" stop-color="#ad6174"/>
+</radialGradient>
+<radialGradient id="belly" cx="50%" cy="32%" r="80%">
+ <stop offset="0%" stop-color="#ffffff"/><stop offset="55%" stop-color="#ffe3ec"/>
+ <stop offset="100%" stop-color="#e0c7cf"/>
+</radialGradient>
+<linearGradient id="arm" x1="0" y1="0" x2="0" y2="1">
+ <stop offset="0%" stop-color="#ff9cb5"/><stop offset="100%" stop-color="#b7667b"/>
+</linearGradient>
+<radialGradient id="cheek" cx="50%" cy="50%" r="50%">
+ <stop offset="0%" stop-color="#ff8fab" stop-opacity=".75"/><stop offset="100%" stop-color="#ff8fab" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<g class="rig-root">
+<ellipse class="rig-shadow" cx="300" cy="552" rx="135.24" ry="20" fill="#1d3557" opacity=".18"/>
+<ellipse cx="222.72" cy="536" rx="46" ry="20" fill="url(#arm)" stroke="#995566" stroke-width="5"/>
+        <path d="M 204.72 524 v12 M 224.72 522 v14 M 244.72 524 v12" stroke="#995566" stroke-width="4" stroke-linecap="round" opacity=".55"/><ellipse cx="377.28" cy="536" rx="46" ry="20" fill="url(#arm)" stroke="#995566" stroke-width="5"/>
+        <path d="M 359.28 524 v12 M 379.28 522 v14 M 399.28 524 v12" stroke="#995566" stroke-width="4" stroke-linecap="round" opacity=".55"/>
+<g class="rig-bodywrap">
+<path d="M 234 218 L 190 114 L 144 200
+             C 174 224 210 230 234 218 Z"
+             fill="url(#body)" stroke="#9e586a" stroke-width="5" stroke-linejoin="round"/>
+            <path d="M 210 204 L 188 142 L 164 194 Z" fill="#ff5d8f" opacity=".85"/><path d="M 366 218 L 410 114 L 456 200
+             C 426 224 390 230 366 218 Z"
+             fill="url(#body)" stroke="#9e586a" stroke-width="5" stroke-linejoin="round"/>
+            <path d="M 390 204 L 412 142 L 436 194 Z" fill="#ff5d8f" opacity=".85"/>
+<g class="rig-body">
+<path d="M 300 166 C 432.02 172 461.0 261 461.0 351 C 461.0 450 399.82 522 300 522 C 200.18 522 139.0 450 139.0 351 C 139.0 261 167.98000000000002 172 300 166 Z" fill="url(#body)" stroke="#995566" stroke-width="6" stroke-linejoin="round"/>
+<ellipse cx="235.6" cy="252" rx="48.3" ry="58" fill="#ffffff" opacity=".17" transform="rotate(-18 235.6 252)"/>
+<path d="M 300 394 c 26 -24 64 -6 64 26 c 0 28 -30 46 -64 46 c -34 0 -64 -18 -64 -46 c 0 -32 38 -50 64 -26 Z" fill="#ff8fab" opacity=".85"/>
+</g>
+<g class="rig-arm-l" data-pivot="157 392">
+<path d="M 163 362 C 115 374 83 442 91 478
+ C 79 500 101 514 115 502
+ C 129 514 143 492 133 470
+ C 187 426 183 386 163 362 Z"
+ fill="url(#arm)" stroke="#995566" stroke-width="5" stroke-linejoin="round"/>
+<ellipse cx="103" cy="468" rx="17" ry="24" fill="#ffffff" opacity=".28" transform="rotate(-24 99 484)"/>
+</g><g class="rig-arm-r" data-pivot="443 392">
+<path d="M 437 362 C 485 374 517 442 509 478
+ C 521 500 499 514 485 502
+ C 471 514 457 492 467 470
+ C 413 426 417 386 437 362 Z"
+ fill="url(#arm)" stroke="#995566" stroke-width="5" stroke-linejoin="round"/>
+<ellipse cx="497" cy="468" rx="17" ry="24" fill="#ffffff" opacity=".28" transform="rotate(24 501 484)"/>
+</g>
+<g class="rig-head">
+<ellipse cx="191" cy="348" rx="30" ry="19" fill="url(#cheek)"/>
+<ellipse cx="409" cy="348" rx="30" ry="19" fill="url(#cheek)"/>
+<g class="rig-eye">
+        <ellipse cx="243" cy="298" rx="27" ry="32" fill="#ffffff"/>
+        <ellipse cx="243" cy="301" rx="16.5" ry="20" fill="#263238"/>
+        <circle cx="237" cy="292" r="6.5" fill="#fff"/><circle cx="249" cy="307" r="3.2" fill="#fff" opacity=".9"/>
+        <path class="rig-eyelid" d="M 216 276 A 28 33 0 0 1 270 276" fill="none" stroke="#9e586a" stroke-width="6" stroke-linecap="round"/>
+        </g><g class="rig-eye">
+        <ellipse cx="357" cy="298" rx="27" ry="32" fill="#ffffff"/>
+        <ellipse cx="357" cy="301" rx="16.5" ry="20" fill="#263238"/>
+        <circle cx="351" cy="292" r="6.5" fill="#fff"/><circle cx="363" cy="307" r="3.2" fill="#fff" opacity=".9"/>
+        <path class="rig-eyelid" d="M 330 276 A 28 33 0 0 1 384 276" fill="none" stroke="#9e586a" stroke-width="6" stroke-linecap="round"/>
+        </g>
+<path d="M 266 366 Q 300 404 334 366"
+ fill="none" stroke="#263238" stroke-width="7" stroke-linecap="round"/>
+<path d="M 286 382 h26 l-6 20 h-14 Z" fill="#fff" stroke="#d8dee2" stroke-width="2"/>
+</g>
+</g>
+</g>
+</svg>

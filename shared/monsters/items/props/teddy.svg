@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600"><defs><radialGradient id="g" cx="38%" cy="30%" r="85%"><stop offset="0%" stop-color="#e0aa72"/><stop offset="100%" stop-color="#a96f35"/></radialGradient></defs><circle cx="428" cy="340" r="26" fill="url(#g)" stroke="#7a4a21" stroke-width="4"/>
+        <circle cx="516" cy="340" r="26" fill="url(#g)" stroke="#7a4a21" stroke-width="4"/>
+        <circle cx="428" cy="340" r="12" fill="#f2d3ac"/><circle cx="516" cy="340" r="12" fill="#f2d3ac"/>
+        <ellipse cx="472" cy="472" rx="62" ry="66" fill="url(#g)" stroke="#7a4a21" stroke-width="5"/>
+        <ellipse cx="472" cy="484" rx="36" ry="42" fill="#f7e3c3"/>
+        <circle cx="472" cy="382" r="56" fill="url(#g)" stroke="#7a4a21" stroke-width="5"/>
+        <ellipse cx="472" cy="400" rx="26" ry="19" fill="#f7e3c3"/>
+        <circle cx="452" cy="370" r="6.5" fill="#263238"/><circle cx="492" cy="370" r="6.5" fill="#263238"/>
+        <ellipse cx="472" cy="392" rx="9" ry="6.5" fill="#5d3a22"/>
+        <path d="M 472 482.45 C 450.75 469.7 455.85 451.85 472 462.05 C 488.15 451.85 493.25 469.7 472 482.45 Z" fill="#ff5d8f"/></svg>

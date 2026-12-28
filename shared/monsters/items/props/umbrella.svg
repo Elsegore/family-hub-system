@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#ff8fab"/><stop offset="100%" stop-color="#ff5d8f"/></linearGradient></defs><path d="M 472 278 V 536 q 0 34 -34 30" fill="none" stroke="#5d3a22" stroke-width="10" stroke-linecap="round"/>
+        <path d="M 344 390 A 132 118 0 0 1 600 390 q -32 -26 -64 0 q -32 -26 -64 0 q -32 -26 -64 0 q -32 -26 -64 0 Z" fill="url(#g)" stroke="#c9184a" stroke-width="5" stroke-linejoin="round"/>
+        <path d="M 472 272 C 432 324 414 358 408 390 M 472 272 C 512 324 530 358 536 390" fill="none" stroke="#fff" stroke-width="7" opacity=".65"/>
+        <circle cx="472" cy="266" r="11" fill="#ffd93d" stroke="#e0a800" stroke-width="4"/></svg>
