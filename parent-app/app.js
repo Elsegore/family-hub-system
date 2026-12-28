@@ -1071,6 +1071,13 @@ function viewTv(){
    '<div class="grid2"><div><label>Dim starts</label><input id="nd-start" type="time" value="'+labelToTime(nd.start)+'"></div>'+
    '<div><label>Dim ends</label><input id="nd-end" type="time" value="'+labelToTime(nd.end)+'"></div></div>'+
    '<button class="btn btn-accent" id="send-tv" style="margin-top:14px">Send to TV</button></div>'+
+   '<h2>Weather (TV widget)</h2><div class="card">'+
+   '<div class="meta">Used by the Roku Weather widget (10-day forecast). No API key needed. Use a city name label and the location latitude/longitude.</div>'+
+   '<label>Location label</label><input id="tv-weather-label" value="'+esc((state.hub.weather&&state.hub.weather.label)||'')+'" placeholder="Fort Worth, TX">'+
+   '<div class="grid2"><div><label>Latitude</label><input id="tv-weather-lat" value="'+esc((state.hub.weather&&state.hub.weather.lat)!=null?state.hub.weather.lat:'')+'" placeholder="32.7555"></div>'+
+   '<div><label>Longitude</label><input id="tv-weather-lon" value="'+esc((state.hub.weather&&state.hub.weather.lon)!=null?state.hub.weather.lon:'')+'" placeholder="-97.3308"></div></div>'+
+   '<label>Units</label><select id="tv-weather-units"><option value="fahrenheit"'+(((state.hub.weather&&state.hub.weather.units)||'fahrenheit')!=='celsius'?' selected':'')+'>Fahrenheit</option><option value="celsius"'+(((state.hub.weather&&state.hub.weather.units)==='celsius')?' selected':'')+'>Celsius</option></select>'+
+   '<button class="btn btn-soft" id="tv-weather-save" style="margin-top:10px">Save weather location</button></div>'+
    '<h2>Shopping list (shows on TV)</h2><div class="card">'+
    (state.hub.shopping||[]).map(function(s,i){return '<div class="row"><div class="grow title">'+esc(s)+'</div>'+
      '<button class="btn btn-soft btn-sm" data-shop-del="'+i+'">Done</button></div>';}).join('')+
@@ -1153,6 +1160,18 @@ function viewTv(){
   document.getElementById('shop-btn').onclick=function(){
     var v=document.getElementById('shop-add').value.trim(); if(!v)return;
     updateHub(function(h){h.shopping.push(v);}); };
+  var ws=document.getElementById('tv-weather-save');
+  if(ws) ws.onclick=function(){
+    var label=document.getElementById('tv-weather-label').value.trim().slice(0,60);
+    var latRaw=document.getElementById('tv-weather-lat').value.trim();
+    var lonRaw=document.getElementById('tv-weather-lon').value.trim();
+    var units=document.getElementById('tv-weather-units').value==='celsius'?'celsius':'fahrenheit';
+    var lat = latRaw==='' ? null : Number(latRaw);
+    var lon = lonRaw==='' ? null : Number(lonRaw);
+    if(latRaw!=='' && (!isFinite(lat) || lat < -90 || lat > 90)){ toast('Latitude must be between -90 and 90'); return; }
+    if(lonRaw!=='' && (!isFinite(lon) || lon < -180 || lon > 180)){ toast('Longitude must be between -180 and 180'); return; }
+    updateHub(function(h){ h.weather = { label:label, lat:lat, lon:lon, units:units }; }, 'Weather location saved');
+  };
 }
 
 function detectTz(){

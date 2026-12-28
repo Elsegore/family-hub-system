@@ -42,6 +42,8 @@ export const DEFAULT_SNAPSHOT = {
   chores: ['Brush teeth before bed', 'Dishes', 'Shower', 'Clean Litter (waiting to rate)', 'Clean your room'],
   claraStars: 37,
   shopping: ['Milk', 'Eggs', 'Cat litter'],
+  todo: ['Milk', 'Eggs', 'Cat litter'],
+  weather: { label: '', lat: null, lon: null, units: 'fahrenheit' },
   timers: [],
   photos: [],
   slideshow: { enabled: true, secondsPerPhoto: 8 },
@@ -50,8 +52,8 @@ export const DEFAULT_SNAPSHOT = {
 };
 
 const ROKU_COLOR = /^0x[0-9A-Fa-f]{8}$/;
-const WIDGET_NAMES = ['calendar', 'chores', 'weather', 'shopping', 'stars', 'countdown', 'photos', 'clock', 'notes'];
-const GRID_SIZES = { calendar: [5, 4], chores: [5, 4], clock: [3, 2], stars: [2, 2], shopping: [3, 3], countdown: [3, 3], notes: [2, 3] };
+const WIDGET_NAMES = ['calendar', 'planner', 'chores', 'weather', 'shopping', 'todo', 'stars', 'countdown', 'photos', 'clock', 'notes'];
+const GRID_SIZES = { calendar: [5, 4], planner: [5, 5], chores: [5, 4], weather: [4, 3], clock: [3, 2], stars: [2, 2], shopping: [3, 3], todo: [3, 3], countdown: [3, 3], notes: [2, 3] };
 const PAGE_TYPES = ['widgets', 'slideshow', 'night'];
 
 function isObj(v) { return !!v && typeof v === 'object' && !Array.isArray(v); }
@@ -315,6 +317,18 @@ export function sanitizeHubSnapshot(raw) {
     chores: src.chores === undefined ? d.chores.slice() : strList(src.chores, 40, 160),
     claraStars: src.claraStars === undefined ? d.claraStars : intNum(src.claraStars, 0, 0, 1000000),
     shopping: src.shopping === undefined ? d.shopping.slice() : strList(src.shopping, 60, 160),
+    todo: src.todo === undefined ? (src.shopping === undefined ? d.todo.slice() : strList(src.shopping, 60, 160)) : strList(src.todo, 60, 160),
+    weather: (function(w){
+      w = isObj(w) ? w : {};
+      const lat = num(w.lat, null, -90, 90);
+      const lon = num(w.lon, null, -180, 180);
+      return {
+        label: typeof w.label === 'string' ? w.label.trim().slice(0, 60) : (d.weather && d.weather.label || ''),
+        lat: isFinite(lat) ? lat : null,
+        lon: isFinite(lon) ? lon : null,
+        units: w.units === 'celsius' ? 'celsius' : 'fahrenheit'
+      };
+    })(src.weather),
     timers: src.timers === undefined ? d.timers.map(t => ({ id: t.id, title: t.title, icon: t.icon, targetAt: t.targetAt })) : sanitizeTimers(src.timers),
     photos,
     slideshow: {
@@ -347,6 +361,13 @@ export function buildHubDocument(snapshot, events, opts) {
   const base = sanitizeHubSnapshot(snapshot || DEFAULT_SNAPSHOT);
   const calEvents = Array.isArray(events) ? events : [];
   const nowIso = opts.nowIso || new Date().toISOString();
+  const calEventObjs = calEvents.slice(0, opts.calendarLimit || 60).map(e => ({
+    title: String((e && e.title) || 'Untitled').slice(0, 160),
+    start: String((e && e.start) || '').slice(0, 40),
+    end: String((e && e.end) || '').slice(0, 40),
+    allDay: !!(e && e.allDay),
+    when: String((e && e.when) || '').slice(0, 120)
+  }));
   return Object.assign({
     version: 1,
     generatedAt: nowIso,
@@ -354,6 +375,7 @@ export function buildHubDocument(snapshot, events, opts) {
     snapshotUpdatedAt: opts.snapshotUpdatedAt || ''
   }, base, {
     calendar: hubCalendarLines(calEvents, opts.calendarLimit || 60),
+    calendarEvents: calEventObjs,
     calendarCount: calEvents.length,
     calendarSource: opts.calendarSource || 'unavailable',
     calendarUpdatedAt: opts.calendarUpdatedAt || ''

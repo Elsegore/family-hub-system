@@ -112,6 +112,15 @@
     var nd = hub.nightDim || {};
     var calEvents = Array.isArray(calendarEvents) ? calendarEvents : [];
     var lines = calendarLines(calEvents, opts.calendarLimit || 60);
+    var calEventObjs = calEvents.slice(0, opts.calendarLimit || 60).map(function(e){
+      return {
+        title: String((e&&e.title)||'Untitled').slice(0,160),
+        start: String((e&&e.start)||'').slice(0,40),
+        end: String((e&&e.end)||'').slice(0,40),
+        allDay: !!(e&&e.allDay),
+        when: String((e&&e.when)||'').slice(0,120)
+      };
+    });
     var generatedAt = opts.now != null ? new Date(opts.now).toISOString() : new Date().toISOString();
 
     return {
@@ -120,6 +129,7 @@
       calendarSource: opts.calendarSource || 'worker',
       calendarUpdatedAt: opts.calendarFetchedAt || '',
       calendar: lines,
+      calendarEvents: calEventObjs,
       calendarCount: calEvents.length,
       theme: {
         bg: hexToRoku(theme.bg, '0xE8F3E4FF'),
@@ -141,6 +151,17 @@
       chores: chores,
       claraStars: Number(state.clara && state.clara.stars) || 0,
       shopping: Array.isArray(hub.shopping) ? hub.shopping.slice() : [],
+      todo: Array.isArray(hub.shopping) ? hub.shopping.slice() : [],
+      weather: (function(w){
+        w = w && typeof w==='object' ? w : {};
+        var lat = Number(w.lat); var lon = Number(w.lon);
+        return {
+          label: String(w.label||'').trim().slice(0,60),
+          lat: isFinite(lat) ? Math.max(-90, Math.min(90, lat)) : null,
+          lon: isFinite(lon) ? Math.max(-180, Math.min(180, lon)) : null,
+          units: (String(w.units||'fahrenheit').toLowerCase()==='celsius' ? 'celsius' : 'fahrenheit')
+        };
+      })(hub.weather),
       timers: tvTimers(state.timers),
       photos: photos,
       slideshow: {

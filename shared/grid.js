@@ -9,10 +9,13 @@
   var COLS = 10, ROWS = 7;
   var CATALOG = [
     { id: 'calendar', label: 'Calendar', w: 5, h: 4 },
+    { id: 'planner', label: 'Planner', w: 5, h: 5 },
     { id: 'chores', label: 'Chores', w: 5, h: 4 },
     { id: 'clock', label: 'Clock', w: 3, h: 2 },
     { id: 'stars', label: 'Stars', w: 2, h: 2 },
     { id: 'shopping', label: 'Shopping', w: 3, h: 3 },
+    { id: 'todo', label: 'To-Do List', w: 3, h: 3 },
+    { id: 'weather', label: 'Weather', w: 4, h: 3 },
     { id: 'countdown', label: 'Countdown', w: 3, h: 3 },
     { id: 'notes', label: 'Notes', w: 2, h: 3 }
   ];

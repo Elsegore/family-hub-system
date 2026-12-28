@@ -49,6 +49,14 @@ sub init()
     m.task.observeField("result", "onFetchResult")
     m.top.appendChild(m.task)
 
+    m.weatherTask = CreateObject("roSGNode", "WeatherTask")
+    m.weatherTask.observeField("result", "onWeatherResult")
+    m.top.appendChild(m.weatherTask)
+    m.weatherDays = []
+    m.weatherError = ""
+    m.weatherKey = ""
+    m.weatherFetchedAt = 0
+
     m.tick.observeField("fire", "onTick")
     m.poll.observeField("fire", "onPoll")
     m.rotate.observeField("fire", "onRotate")
@@ -105,6 +113,9 @@ function demoData() as object
         chores: ["Brush teeth before bed", "Dishes", "Shower", "Clean Litter (waiting to rate)"],
         claraStars: 37,
         shopping: ["Milk", "Eggs", "Cat litter"],
+        todo: ["Milk", "Eggs", "Cat litter"],
+        weather: { label: "", lat: invalid, lon: invalid, units: "fahrenheit" },
+        calendarEvents: [],
         timers: [
             { id: "demo-new-year", title: "New Year", icon: "🎉", targetAt: "2027-01-01T06:00:00.000Z" }
         ],
@@ -123,6 +134,7 @@ end sub
 
 sub onPoll()
     fetchNow()
+    maybeFetchWeather()
 end sub
 
 sub fetchNow()
@@ -177,6 +189,7 @@ sub applyData(raw as object)
     end if
     m.data = d
     applyRotateTimer()
+    maybeFetchWeather()
 end sub
 
 sub applyRotateTimer()
@@ -552,15 +565,91 @@ function widgetText(k as string) as object
             more = ch.count() - shown1
             if more > 0 then oneLine = oneLine + "  |  +" + more.toStr() + " more"
         end if
-    else if k = "shopping" then
-        head = "SHOPPING"
-        sh = joinComma(m.data.shopping)
-        if sh = "" then
+    else if k = "shopping" or k = "todo" then
+        if k = "todo" then
+            head = "TO-DO LIST"
+        else
+            head = "SHOPPING"
+        end if
+        shList = m.data.shopping
+        if k = "todo" and m.data.todo <> invalid then shList = m.data.todo
+        if shList = invalid or shList.count() = 0 then
             lines.push("Nothing on the list")
             oneLine = "Nothing on the list"
         else
-            lines.push(sh)
-            oneLine = sh
+            shown = 0
+            for each item in shList
+                if shown < 8 then
+                    lines.push("- " + item)
+                    shown = shown + 1
+                end if
+            end for
+            more = shList.count() - shown
+            if more > 0 then lines.push("+ " + more.toStr() + " more")
+            oneLine = joinComma(shList)
+        end if
+    else if k = "planner" then
+        head = "PLANNER"
+        evs = m.data.calendarEvents
+        if evs = invalid then evs = []
+        if evs.count() = 0 then
+            lines.push("No upcoming plans")
+            oneLine = "No upcoming plans"
+        else
+            lastDay = ""
+            shown = 0
+            for each ev in evs
+                if shown >= 8 then exit for
+                dayLabel = plannerDayLabel(ev)
+                if dayLabel <> lastDay then
+                    if lastDay <> "" then
+                        ' spacer skipped to save lines
+                    end if
+                    lines.push(dayLabel)
+                    lastDay = dayLabel
+                    shown = shown + 1
+                    if shown >= 8 then exit for
+                end if
+                t = plannerTimeLabel(ev)
+                title = ""
+                if ev.title <> invalid then title = ev.title
+                if t <> "" then
+                    lines.push("  " + t + " " + title)
+                else
+                    lines.push("  " + title)
+                end if
+                shown = shown + 1
+            end for
+            more = evs.count()
+            oneLine = plannerOneLine(evs)
+        end if
+    else if k = "weather" then
+        head = "WEATHER"
+        w = m.data.weather
+        label = ""
+        if w <> invalid and w.label <> invalid then label = w.label
+        if label <> "" then head = "WEATHER - " + UCase(label)
+        days = m.weatherDays
+        if days = invalid then days = []
+        if w = invalid or w.lat = invalid or w.lon = invalid then
+            lines.push("Set weather location in parent app")
+            lines.push("TV page > Weather location")
+            oneLine = "Set weather location in parent app"
+        else if days.count() = 0 and m.weatherError <> "" then
+            lines.push("Weather unavailable")
+            lines.push(m.weatherError)
+            oneLine = "Weather unavailable"
+        else if days.count() = 0 then
+            lines.push("Loading forecast...")
+            oneLine = "Loading forecast..."
+        else
+            shown = 0
+            for each day in days
+                if shown >= 10 then exit for
+                lines.push(weatherLine(day, m.data.weather.units))
+                shown = shown + 1
+            end for
+            if days.count() > 0 then oneLine = weatherLine(days[0], m.data.weather.units)
         end if
     else if k = "stars" then
         head = "CLARA'S STARS"
@@ -609,21 +698,137 @@ function widgetText(k as string) as object
     return { head: head, lines: lines, oneLine: oneLine }
 end function
 
+function plannerDayLabel(ev as object) as string
+    ds = ""
+    if ev.start <> invalid then ds = ev.start
+    if Len(ds) >= 10 then
+        y = Int(Val(Left(ds,4)))
+        mo = Int(Val(Mid(ds,6,2)))
+        da = Int(Val(Mid(ds,9,2)))
+        months = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"]
+        mname = ""
+        if mo >= 1 and mo <= 12 then mname = months[mo - 1]
+        return mname + " " + da.toStr()
+    end if
+    if ev.when <> invalid then return ev.when
+    return "Upcoming"
+end function
+
+function plannerTimeLabel(ev as object) as string
+    if ev.allDay <> invalid and ev.allDay = true then return "All day"
+    ds = ""
+    if ev.start <> invalid then ds = ev.start
+    if Len(ds) >= 16 then
+        hh = Int(Val(Mid(ds,12,2)))
+        mm = Mid(ds,15,2)
+        ap = "AM"
+        h12 = hh
+        if hh >= 12 then ap = "PM"
+        if hh = 0 then h12 = 12
+        if hh > 12 then h12 = hh - 12
+        return h12.toStr() + ":" + mm + ap
+    end if
+    return ""
+end function
+
+function plannerOneLine(evs as object) as string
+    out = ""
+    shown = 0
+    for each ev in evs
+        if shown >= 2 then exit for
+        if out <> "" then out = out + "  |  "
+        title = ""
+        if ev.title <> invalid then title = ev.title
+        out = out + plannerDayLabel(ev) + ": " + title
+        shown = shown + 1
+    end for
+    if evs.count() > shown then out = out + "  |  +" + (evs.count() - shown).toStr() + " more"
+    return out
+end function
+
+function weatherLine(day as object, units as dynamic) as string
+    dl = ""
+    if day.date <> invalid then dl = shortDateLabel(day.date)
+    hi = ""
+    lo = ""
+    u = "F"
+    if units = "celsius" then u = "C"
+    if day.hi <> invalid then hi = Int(day.hi).toStr() + chr(176) + u
+    if day.lo <> invalid then lo = Int(day.lo).toStr() + chr(176)
+    temp = hi
+    if lo <> "" then temp = hi + "/" + lo
+    summ = ""
+    if day.summary <> invalid then summ = day.summary
+    p = ""
+    if day.precip <> invalid and Int(day.precip) > 0 then p = " " + Int(day.precip).toStr() + "% rain"
+    out = dl + ": " + temp
+    if summ <> "" then out = out + " " + summ
+    out = out + p
+    return out
+end function
+
+function shortDateLabel(ds as dynamic) as string
+    if type(ds) <> "String" or Len(ds) < 10 then return ""
+    y = Int(Val(Left(ds,4)))
+    mo = Int(Val(Mid(ds,6,2)))
+    da = Int(Val(Mid(ds,9,2)))
+    months = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"]
+    mname = ""
+    if mo >= 1 and mo <= 12 then mname = months[mo - 1]
+    return mname + " " + da.toStr()
+end function
+
+sub maybeFetchWeather()
+    w = invalid
+    if m.data <> invalid then w = m.data.weather
+    if w = invalid or w.lat = invalid or w.lon = invalid then return
+    key = w.lat.toStr() + "," + w.lon.toStr() + "," + "" + w.units
+    nowSec = CreateObject("roDateTime").AsSeconds()
+    if key = m.weatherKey and (nowSec - m.weatherFetchedAt) < 1800 and (m.weatherDays <> invalid and m.weatherDays.count() > 0) then return
+    m.weatherKey = key
+    m.weatherFetchedAt = nowSec
+    m.weatherTask.lat = w.lat
+    m.weatherTask.lon = w.lon
+    m.weatherTask.units = w.units
+    if w.label <> invalid then
+        m.weatherTask.label = w.label
+    else
+        m.weatherTask.label = ""
+    end if
+    m.weatherTask.control = "RUN"
+end sub
+
+sub onWeatherResult()
+    r = m.weatherTask.result
+    if r = invalid then return
+    if r.ok = true and r.days <> invalid then
+        m.weatherDays = r.days
+        m.weatherError = ""
+    else
+        m.weatherError = ""
+        if r.error <> invalid then m.weatherError = r.error
+    end if
+    render()
+end sub
+
 ' ---------- 10 x 7 grid layout helpers ----------
 
 function gridId(v as dynamic) as string
     if type(v) <> "String" then return ""
     k = LCase(v)
-    if k = "calendar" or k = "chores" or k = "shopping" or k = "stars" or k = "notes" or k = "clock" or k = "countdown" then return k
+    if k = "calendar" or k = "planner" or k = "chores" or k = "shopping" or k = "todo" or k = "stars" or k = "notes" or k = "clock" or k = "countdown" or k = "weather" then return k
     return ""
 end function
 
 function gridSize(k as string) as object
     if k = "calendar" then return [5, 4]
+    if k = "planner" then return [5, 5]
     if k = "chores" then return [5, 4]
+    if k = "weather" then return [4, 3]
     if k = "clock" then return [3, 2]
     if k = "stars" then return [2, 2]
     if k = "shopping" then return [3, 3]
+    if k = "todo" then return [3, 3]
     if k = "countdown" then return [3, 3]
     if k = "notes" then return [2, 3]
     return [2, 2]
@@ -845,17 +1050,27 @@ end function
 function normalizeData(raw as object) as object
     d = demoData()
     d.calendar = []
+    d.calendarEvents = []
     d.chores = []
     d.shopping = []
+    d.todo = []
     d.timers = []
     d.photos = []
+    d.weather = { label: "", lat: invalid, lon: invalid, units: "fahrenheit" }
     d.notes = ""
 
     if raw.calendar <> invalid then d.calendar = strList(raw.calendar, 60)
+    if raw.calendarEvents <> invalid then d.calendarEvents = sanitizeCalendarEvents(raw.calendarEvents)
     if raw.chores <> invalid then d.chores = strList(raw.chores, 40)
     if raw.shopping <> invalid then d.shopping = strList(raw.shopping, 60)
+    if raw.todo <> invalid then
+        d.todo = strList(raw.todo, 60)
+    else
+        d.todo = d.shopping
+    end if
     if raw.timers <> invalid then d.timers = sanitizeTimersRoku(raw.timers)
     if type(raw.notes) = "String" then d.notes = raw.notes
+    if type(raw.weather) = "roAssociativeArray" then d.weather = sanitizeWeather(raw.weather)
     if raw.claraStars <> invalid then
         n = numOr(raw.claraStars, 0)
         if n < 0 then n = 0
@@ -1002,6 +1217,48 @@ function normalizeData(raw as object) as object
     end if
 
     return d
+end function
+
+function sanitizeCalendarEvents(v as dynamic) as object
+    out = []
+    if type(v) <> "roArray" then return out
+    for each e in v
+        if out.count() >= 60 then exit for
+        if type(e) = "roAssociativeArray" then
+            title = ""
+            if type(e.title) = "String" then title = e.title
+            start = ""
+            if type(e.start) = "String" then start = e.start
+            en = ""
+            if type(e.end) = "String" then en = e.end
+            allDay = false
+            if e.allDay = true then allDay = true
+            wh = ""
+            if type(e.when) = "String" then wh = e.when
+            if title <> "" then out.push({ title: Left(title,160), start: Left(start,40), end: Left(en,40), allDay: allDay, when: Left(wh,120) })
+        end if
+    end for
+    return out
+end function
+
+function sanitizeWeather(v as dynamic) as object
+    w = { label: "", lat: invalid, lon: invalid, units: "fahrenheit" }
+    if type(v) <> "roAssociativeArray" then return w
+    if type(v.label) = "String" then w.label = Left(v.label, 60)
+    if type(v.units) = "String" and LCase(v.units) = "celsius" then w.units = "celsius"
+    if v.lat <> invalid then
+        lat = numOr(v.lat, invalid)
+        if lat <> invalid then
+            if lat >= -90 and lat <= 90 then w.lat = lat
+        end if
+    end if
+    if v.lon <> invalid then
+        lon = numOr(v.lon, invalid)
+        if lon <> invalid then
+            if lon >= -180 and lon <= 180 then w.lon = lon
+        end if
+    end if
+    return w
 end function
 
 function strList(v as dynamic, maxItems as integer) as object
