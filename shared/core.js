@@ -340,6 +340,7 @@
   }
 
   function cleanText(v, max){ return String(v==null?'':v).replace(/[\s\u0000-\u001f]+/g,' ').trim().slice(0, max||120); }
+  function pad2(n){ n = Number(n); return (n < 10 ? '0' : '') + n; }
   function ymdLocal(d){ var x=new Date(d.getFullYear(), d.getMonth(), d.getDate()); return x.getFullYear()+'-'+pad2(x.getMonth()+1)+'-'+pad2(x.getDate()); }
   function addDaysYmd(ymd, n){
     var m=String(ymd||'').match(/^(\d{4})-(\d{2})-(\d{2})$/);
