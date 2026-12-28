@@ -72,25 +72,27 @@ function demoData() as object
         },
         currentPage: "Main hub",
         currentPageId: "main",
-        widgets: ["calendar", "chores", "clock", "stars", "shopping", "notes"],
+        widgets: ["calendar", "chores", "clock", "stars", "notes", "countdown", "shopping"],
         layout: [
-            { widget: "calendar", col: 0, row: 0, w: 5, h: 4 },
-            { widget: "chores", col: 5, row: 0, w: 5, h: 4 },
-            { widget: "clock", col: 0, row: 4, w: 3, h: 3 },
-            { widget: "stars", col: 3, row: 4, w: 2, h: 3 },
-            { widget: "shopping", col: 5, row: 4, w: 3, h: 3 },
-            { widget: "notes", col: 8, row: 4, w: 2, h: 3 }
+            { widget: "calendar", col: 0, row: 0, w: 4, h: 4 },
+            { widget: "chores", col: 4, row: 0, w: 4, h: 4 },
+            { widget: "clock", col: 8, row: 0, w: 2, h: 2 },
+            { widget: "stars", col: 8, row: 2, w: 2, h: 2 },
+            { widget: "notes", col: 0, row: 4, w: 2, h: 3 },
+            { widget: "countdown", col: 2, row: 4, w: 3, h: 3 },
+            { widget: "shopping", col: 5, row: 4, w: 5, h: 3 }
         ],
         pages: [
             { id: "main", name: "Main hub", type: "widgets",
-              widgets: ["calendar", "chores", "clock", "stars", "shopping", "notes"],
+              widgets: ["calendar", "chores", "clock", "stars", "notes", "countdown", "shopping"],
               layout: [
-                { widget: "calendar", col: 0, row: 0, w: 5, h: 4 },
-                { widget: "chores", col: 5, row: 0, w: 5, h: 4 },
-                { widget: "clock", col: 0, row: 4, w: 3, h: 3 },
-                { widget: "stars", col: 3, row: 4, w: 2, h: 3 },
-                { widget: "shopping", col: 5, row: 4, w: 3, h: 3 },
-                { widget: "notes", col: 8, row: 4, w: 2, h: 3 }
+                { widget: "calendar", col: 0, row: 0, w: 4, h: 4 },
+                { widget: "chores", col: 4, row: 0, w: 4, h: 4 },
+                { widget: "clock", col: 8, row: 0, w: 2, h: 2 },
+                { widget: "stars", col: 8, row: 2, w: 2, h: 2 },
+                { widget: "notes", col: 0, row: 4, w: 2, h: 3 },
+                { widget: "countdown", col: 2, row: 4, w: 3, h: 3 },
+                { widget: "shopping", col: 5, row: 4, w: 5, h: 3 }
               ] },
             { id: "slideshow", name: "Slideshow", type: "slideshow", widgets: ["photos"], layout: [] },
             { id: "night", name: "Night dim", type: "night", widgets: ["clock", "calendar"],
@@ -103,6 +105,9 @@ function demoData() as object
         chores: ["Brush teeth before bed", "Dishes", "Shower", "Clean Litter (waiting to rate)"],
         claraStars: 37,
         shopping: ["Milk", "Eggs", "Cat litter"],
+        timers: [
+            { id: "demo-new-year", title: "New Year", icon: "🎉", targetAt: "2027-01-01T06:00:00.000Z" }
+        ],
         photos: [],
         slideshow: { enabled: true, secondsPerPhoto: 8 },
         nightDim: { enabled: true, start: "9:00 PM", end: "7:00 AM", startHour: 21, endHour: 7 },
@@ -571,6 +576,29 @@ function widgetText(k as string) as object
             lines.push(m.data.notes)
             oneLine = m.data.notes
         end if
+    else if k = "countdown" then
+        head = "COUNTDOWN"
+        ts = m.data.timers
+        if ts = invalid or ts.count() = 0 then
+            lines.push("No countdowns yet")
+            oneLine = "No countdowns yet"
+        else
+            shown = 0
+            for each t in ts
+                if shown < 4 then
+                    ln = countdownLine(t)
+                    if ln <> "" then
+                        lines.push(ln)
+                        if oneLine <> "" then oneLine = oneLine + "  |  "
+                        oneLine = oneLine + ln
+                        shown = shown + 1
+                    end if
+                end if
+            end for
+            more = ts.count() - shown
+            if more > 0 then lines.push("+ " + more.toStr() + " more")
+            if oneLine = "" then oneLine = "No countdowns yet"
+        end if
     else if k = "clock" then
         head = "CLOCK"
         s = timeString()
@@ -586,7 +614,7 @@ end function
 function gridId(v as dynamic) as string
     if type(v) <> "String" then return ""
     k = LCase(v)
-    if k = "calendar" or k = "chores" or k = "shopping" or k = "stars" or k = "notes" or k = "clock" then return k
+    if k = "calendar" or k = "chores" or k = "shopping" or k = "stars" or k = "notes" or k = "clock" or k = "countdown" then return k
     return ""
 end function
 
@@ -596,6 +624,7 @@ function gridSize(k as string) as object
     if k = "clock" then return [3, 2]
     if k = "stars" then return [2, 2]
     if k = "shopping" then return [3, 3]
+    if k = "countdown" then return [3, 3]
     if k = "notes" then return [2, 3]
     return [2, 2]
 end function
@@ -742,6 +771,34 @@ function starsLine(n as integer) as string
     return n.toStr() + " " + w
 end function
 
+function countdownLine(t as object) as string
+    if t = invalid then return ""
+    title = ""
+    if type(t.title) = "String" then title = t.title
+    if title = "" then return ""
+    rem = countdownRemaining(t.targetAt)
+    if rem = "" then return title
+    return title + " - " + rem
+end function
+
+function countdownRemaining(targetAt as dynamic) as string
+    if type(targetAt) <> "String" or targetAt = "" then return ""
+    dt = CreateObject("roDateTime")
+    if not dt.FromISO8601String(targetAt) then return ""
+    now = CreateObject("roDateTime")
+    diff = dt.asSeconds() - now.asSeconds()
+    if diff <= 0 then return "Now!"
+    if diff < 60 then return "under 1m"
+    days = Int(diff / 86400)
+    hours = Int((diff - days * 86400) / 3600)
+    mins = Int((diff - days * 86400 - hours * 3600) / 60)
+    s = ""
+    if days > 0 then s = days.toStr() + "d "
+    if days > 0 or hours > 0 then s = s + hours.toStr() + "h "
+    s = s + mins.toStr() + "m"
+    return s
+end function
+
 function timeString() as string
     now = CreateObject("roDateTime")
     now.toLocalTime()
@@ -790,12 +847,14 @@ function normalizeData(raw as object) as object
     d.calendar = []
     d.chores = []
     d.shopping = []
+    d.timers = []
     d.photos = []
     d.notes = ""
 
     if raw.calendar <> invalid then d.calendar = strList(raw.calendar, 60)
     if raw.chores <> invalid then d.chores = strList(raw.chores, 40)
     if raw.shopping <> invalid then d.shopping = strList(raw.shopping, 60)
+    if raw.timers <> invalid then d.timers = sanitizeTimersRoku(raw.timers)
     if type(raw.notes) = "String" then d.notes = raw.notes
     if raw.claraStars <> invalid then
         n = numOr(raw.claraStars, 0)
@@ -851,8 +910,29 @@ function normalizeData(raw as object) as object
             end if
         end for
         if pages.count() > 0 then
+            ' Main page always stays first when present.
+            mainIdx = -1
+            for i = 0 to pages.count() - 1
+                if pages[i].id = "main" then mainIdx = i
+            end for
+            if mainIdx > 0 then
+                ordered = [pages[mainIdx]]
+                for i = 0 to pages.count() - 1
+                    if i <> mainIdx then ordered.push(pages[i])
+                end for
+                pages = ordered
+            end if
             d.pages = pages
             usedRawPages = true
+            ' If the current page was deleted, fall back to the first remaining page.
+            foundCur = false
+            for each pg in pages
+                if pg.id = d.currentPageId then foundCur = true
+            end for
+            if not foundCur then
+                d.currentPageId = pages[0].id
+                d.currentPage = pages[0].name
+            end if
         end if
     end if
 
@@ -929,6 +1009,29 @@ function strList(v as dynamic, maxItems as integer) as object
     if type(v) <> "roArray" then return out
     for each x in v
         if type(x) = "String" and x <> "" and out.count() < maxItems then out.push(x)
+    end for
+    return out
+end function
+
+function sanitizeTimersRoku(v as dynamic) as object
+    out = []
+    if type(v) <> "roArray" then return out
+    for each t in v
+        if out.count() >= 12 then exit for
+        if type(t) = "roAssociativeArray" then
+            title = ""
+            if type(t.title) = "String" then title = t.title
+            targetAt = ""
+            if type(t.targetAt) = "String" then targetAt = t.targetAt
+            if title <> "" and targetAt <> "" then
+                id = ""
+                if type(t.id) = "String" then id = t.id
+                if id = "" then id = "timer-" + (out.count() + 1).toStr()
+                icon = ""
+                if type(t.icon) = "String" then icon = t.icon
+                out.push({ id: id, title: Left(title, 60), icon: icon, targetAt: Left(targetAt, 80) })
+            end if
+        end if
     end for
     return out
 end function

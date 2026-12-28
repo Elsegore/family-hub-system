@@ -7,7 +7,11 @@
    GET /?days=30 (days optional, 1-90) returns:
    { events: [{ id, uid, title, start, end, allDay, when, location, recurring }],
      count, fetchedAt, windowDays, timezone }
-   RRULE events are expanded for the window (see ics.js).
+   Optional from=YYYY-MM-DD&to=YYYY-MM-DD (inclusive, display timezone) asks
+   for an explicit range for month/week calendar grids; it is clamped in
+   ics.js to 90 days before / 180 days after today and `days` is then only
+   the fallback range length. RRULE events are expanded for the window
+   (see ics.js).
 
    GET /hub.json returns the Roku TV hub document: the parent-published
    snapshot from Firestore state/tv (whitelisted, no dollar values) merged
@@ -37,7 +41,7 @@ function resolveNow(deps) {
 }
 
 /* Fetch + expand the secret iCal feed. Returns { events, fetchedAt, error }. */
-async function fetchCalendarEvents(env, fetchImpl, nowMs, days) {
+async function fetchCalendarEvents(env, fetchImpl, nowMs, days, range) {
   if (!env || !env.SECRET_ICAL_URL) return { events: [], fetchedAt: '', error: 'missing-secret' };
   let upstream;
   try {
@@ -54,7 +58,12 @@ async function fetchCalendarEvents(env, fetchImpl, nowMs, days) {
   try { text = await upstream.text(); }
   catch (e) { return { events: [], fetchedAt: '', error: 'read-failed' }; }
   try {
-    const parsed = parseIcs(text, { now: nowMs, days, displayTz: env.DISPLAY_TZ || '' });
+    const parsed = parseIcs(text, {
+      now: nowMs, days,
+      from: range && range.from,
+      to: range && range.to,
+      displayTz: env.DISPLAY_TZ || ''
+    });
     return { events: parsed.events, fetchedAt: new Date(nowMs).toISOString(), error: '', parsed };
   } catch (e) {
     return { events: [], fetchedAt: '', error: 'parse-failed' };
@@ -78,15 +87,21 @@ export async function handleRequest(request, env, deps) {
       { 'Cache-Control': 'no-store' });
   }
 
-  let days = 30;
+  let days = 30, from = '', to = '';
+  const okDate = v => /^\d{4}-\d{2}-\d{2}$/.test(v);
   try {
-    const q = new URL(request.url || 'https://worker.local/').searchParams.get('days');
+    const sp = new URL(request.url || 'https://worker.local/').searchParams;
+    const q = sp.get('days');
     if (q != null && q !== '') days = Math.max(1, Math.min(90, parseInt(q, 10) || 30));
+    const f = String(sp.get('from') || '').trim();
+    const t = String(sp.get('to') || '').trim();
+    if (okDate(f)) from = f;
+    if (okDate(t)) to = t;
   } catch (e) { /* keep default */ }
 
   const fetchImpl = deps.fetch || fetch;
   const nowMs = resolveNow(deps);
-  const cal = await fetchCalendarEvents(env, fetchImpl, nowMs, days);
+  const cal = await fetchCalendarEvents(env, fetchImpl, nowMs, days, { from, to });
   if (cal.error) {
     const msg = cal.error === 'fetch-failed' ? 'Could not reach Google Calendar.'
       : cal.error === 'bad-status' ? 'Calendar fetch failed.'

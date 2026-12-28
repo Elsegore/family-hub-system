@@ -309,6 +309,24 @@ monster/color/equipped items that are already owned.
   set a chore due ~35 minutes from now, keep reminder = 30 min, and wait for
   the 5-minute cron window.
 
+## Media worker (photo uploads, live mode)
+
+Photo uploads for TV slideshow / custom backgrounds use a Cloudflare Worker + KV (no Firebase Storage needed).
+
+1. Create KV namespaces and paste IDs into `media-worker/wrangler.toml`:
+   - `npx wrangler kv namespace create MEDIA -c media-worker/wrangler.toml`
+   - `npx wrangler kv namespace create MEDIA --preview -c media-worker/wrangler.toml`
+2. Deploy: `npx wrangler deploy -c media-worker/wrangler.toml`
+3. Put the worker URL in `shared/firebase-config.js` as `MEDIA_WORKER_URL`, then run `node tools/deploy-web.js`.
+
+The worker verifies the parent's Firebase sign-in and role before accepting uploads. Uploaded images are served as public `/f/<key>` URLs (safe for Roku/backgrounds). Demo mode stores photos locally.
+
+## Countdown timers / Calendar / TV pages
+
+- **Countdown timers:** parent Home has custom countdown cards (add/edit/delete). They sync in Firestore `families/{id}/state/timers` and show on the Roku `countdown` TV widget.
+- **Calendar:** parent Calendar tab has Month / Week / Planner views (read-only Google Calendar via `calendar-worker`). The worker accepts optional `from=YYYY-MM-DD&to=YYYY-MM-DD` for range requests.
+- **TV pages:** Main hub is protected; extra pages can be reordered or deleted from the parent TV tab. Parent star editing is on Home → Clara details (Stars tab removed from parent nav).
+
 ## Hard rules (also in AGENTS.md)
 
 - Clara's app and the TV **never** show dollar values. 25¢/star is a

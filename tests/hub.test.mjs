@@ -129,10 +129,11 @@ try {
   check('hub sanitize: theme clamps + normalizes Roku hex + drops bad image/overlay',
     s.theme.bg === '0xFF8500FF' && s.theme.accent === '0xC1121FFF' && s.theme.backgroundImage === '' && s.theme.backgroundOverlay === 0.8,
     JSON.stringify(s.theme));
-  check('hub sanitize: pages/widgets filtered + fallback ids + current page resolved',
-    s.pages.length === 2 && s.pages[0].id === 'p1' && s.pages[0].name === 'Page 1' && s.pages[0].type === 'widgets' &&
-    s.pages[0].widgets.join(',') === 'calendar,stars,notes' && s.pages[1].id === 'page-2' && s.pages[1].type === 'slideshow' &&
-    s.currentPageId === 'p1' && s.currentPage === 'Page 1' && s.widgets.join(',') === 'calendar,stars,notes',
+  check('hub sanitize: pages/widgets filtered + fallback ids + Main protected/first',
+    s.pages.length === 3 && s.pages[0].id === 'main' && s.pages[0].type === 'widgets' &&
+    s.pages[1].id === 'p1' && s.pages[1].name === 'Page 1' && s.pages[1].type === 'widgets' &&
+    s.pages[1].widgets.join(',') === 'calendar,stars,notes' && s.pages[2].id === 'page-2' && s.pages[2].type === 'slideshow' &&
+    s.currentPageId === 'main' && s.currentPage === 'Main hub' && s.widgets.join(',').includes('calendar'),
     JSON.stringify({ pages: s.pages, id: s.currentPageId, cur: s.currentPage }));
   check('hub sanitize: lists/photos/stars clamped',
     s.chores.length === 1 && s.chores[0] === 'Chore' && s.claraStars === 0 && Array.isArray(s.shopping) && s.shopping.length === 0 &&
@@ -149,12 +150,13 @@ try {
   check('hub sanitize: empty pages fall back to starter pages', emptyPages.pages.length === 3 && emptyPages.currentPageId === 'main');
 
   /* ---------- 1b. 10x7 grid layout: helpers + sanitizer ---------- */
-  check('grid: 10 cols x 7 rows, 6 supported widgets, default main layout full-screen with clock + stars',
+  check('grid: 10 cols x 7 rows, 7 supported widgets, default main layout full-screen with clock + stars + countdown',
     GRID.COLS === 10 && GRID.ROWS === 7 &&
-    GRID.CATALOG.map(c => c.id).join(',') === 'calendar,chores,clock,stars,shopping,notes' &&
-    GRID.DEFAULT_MAIN_LAYOUT.length === 6 &&
+    GRID.CATALOG.map(c => c.id).join(',') === 'calendar,chores,clock,stars,shopping,countdown,notes' &&
+    GRID.DEFAULT_MAIN_LAYOUT.length === 7 &&
     GRID.DEFAULT_MAIN_LAYOUT.every(e => e.col >= 0 && e.row >= 0 && e.col + e.w <= 10 && e.row + e.h <= 7) &&
-    GRID.DEFAULT_MAIN_LAYOUT.some(e => e.widget === 'clock') && GRID.DEFAULT_MAIN_LAYOUT.some(e => e.widget === 'stars'));
+    GRID.DEFAULT_MAIN_LAYOUT.some(e => e.widget === 'clock') && GRID.DEFAULT_MAIN_LAYOUT.some(e => e.widget === 'stars') &&
+    GRID.DEFAULT_MAIN_LAYOUT.some(e => e.widget === 'countdown'));
   check('grid: default main layout tiles the whole screen without gaps',
     (function () {
       const cells = new Set();
@@ -177,13 +179,13 @@ try {
     gSan[1].w === 1 && gSan[1].h === 1 && gSan[2].widget === 'stars' && gSan[2].col === 9 && gSan[2].row === 6 &&
     gSan[2].w === 1 && gSan[2].h === 1 && GRID.overlaps(gSan[0], gSan[2]),
     JSON.stringify(gSan));
-  check('grid: legacy pack drops weather/countdown, adds clock on main, stays in bounds; explicit empty layout stays empty',
+  check('grid: legacy pack drops weather, keeps countdown, adds clock on main, stays in bounds; explicit empty layout stays empty',
     (function () {
       const legacy = GRID.layoutForPage({ id: 'main', widgets: ['calendar', 'weather', 'chores', 'countdown', 'stars'] });
       const ids = legacy.map(e => e.widget).join(',');
       const empty = GRID.layoutForPage({ id: 'main', widgets: [], layout: [] });
       const custom = GRID.layoutForPage({ id: 'p2', widgets: ['notes'], layout: [{ widget: 'notes', col: 7, row: 5, w: 3, h: 2 }] });
-      return ids === 'calendar,chores,stars,clock' && legacy.every(e => e.col + e.w <= 10 && e.row + e.h <= 7) &&
+      return ids === 'calendar,chores,countdown,stars,clock' && legacy.every(e => e.col + e.w <= 10 && e.row + e.h <= 7) &&
         empty.length === 0 && custom.length === 1 && custom[0].col === 7 && custom[0].row === 5 && custom[0].w === 3 && custom[0].h === 2;
     })());
   check('grid: move/resize clamp in bounds, add uses first free spot, bringToFront reorders, overlaps allowed',
@@ -197,19 +199,19 @@ try {
       const added = GRID.addWidget([{ widget: 'notes', col: 0, row: 0, w: 10, h: 7 }], 'stars');
       const overlapMove = GRID.moveWidget(GRID.DEFAULT_MAIN_LAYOUT, 'notes', 0, 0);
       const note = overlapMove.find(e => e.widget === 'notes');
-      return st.col === 8 && st.row === 4 && st2.w === 2 && st2.h === 3 &&
+      return st.col === 8 && st.row === 5 && st2.w === 2 && st2.h === 2 &&
         front[front.length - 1].widget === 'calendar' && front.length === lay.length &&
         added && added.find(e => e.widget === 'stars').col === 0 && added.find(e => e.widget === 'stars').row === 0 &&
-        note.col === 0 && note.row === 0 && overlapMove.length === 6;
+        note.col === 0 && note.row === 0 && overlapMove.length === 7;
     })());
   check('grid: hub-json snapshot emits layout + keeps widgets synced with layout order',
     (function () {
       const st = FH.seedState();
       const doc = HUB.buildHubJson(st, [], { calendarSource: 'worker' });
       const main = doc.pages.find(p => p.id === 'main');
-      const ok1 = doc.layout.length === 6 && main.layout.length === 6 &&
+      const ok1 = doc.layout.length === 7 && main.layout.length === 7 &&
         doc.widgets.join(',') === doc.layout.map(e => e.widget).join(',') &&
-        main.layout.some(e => e.widget === 'clock');
+        main.layout.some(e => e.widget === 'clock') && main.layout.some(e => e.widget === 'countdown');
       st.hub.pages[0] = { id: 'main', name: 'Old page', type: 'widgets', widgets: ['calendar', 'weather', 'chores', 'stars'] };
       const legacy = HUB.buildHubJson(st, [], { calendarSource: 'worker' });
       const lw = legacy.layout.map(e => e.widget).join(',');
@@ -247,15 +249,15 @@ try {
     wGrid.widgets.join(',') === 'calendar,stars,clock,notes' && wGrid.pages[0].layout.length === 4,
     JSON.stringify(wGrid.layout));
   const legacyW = sanitizeHubSnapshot({ pages: [{ id: 'main', name: 'Main hub', type: 'widgets', widgets: ['calendar', 'weather', 'stars', 'countdown'] }] });
-  check('hub sanitize: legacy page without layout gets packed grid with clock; empty explicit layout stays empty',
-    legacyW.pages[0].layout.map(e => e.widget).join(',') === 'calendar,stars,clock' &&
+  check('hub sanitize: legacy page without layout gets packed grid with clock (countdown now supported); main never becomes empty',
+    legacyW.pages[0].layout.map(e => e.widget).join(',') === 'calendar,stars,countdown,clock' &&
     legacyW.pages[0].layout.every(e => e.col + e.w <= 10 && e.row + e.h <= 7) &&
-    legacyW.widgets.join(',') === 'calendar,stars,clock' &&
-    sanitizeHubSnapshot({ pages: [{ id: 'main', name: 'Empty', type: 'widgets', widgets: [], layout: [] }] }).pages[0].layout.length === 0);
-  check('hub default snapshot: main layout has clock + stars, 10x7 bounds',
-    DEFAULT_SNAPSHOT.layout.length === 6 && DEFAULT_SNAPSHOT.layout.some(e => e.widget === 'clock') &&
-    DEFAULT_SNAPSHOT.layout.some(e => e.widget === 'stars') &&
-    DEFAULT_SNAPSHOT.pages[0].layout.length === 6 &&
+    legacyW.widgets.join(',') === 'calendar,stars,countdown,clock' &&
+    sanitizeHubSnapshot({ pages: [{ id: 'main', name: 'Empty', type: 'widgets', widgets: [], layout: [] }] }).pages[0].layout.length > 0);
+  check('hub default snapshot: main layout has clock + stars + countdown, 10x7 bounds',
+    DEFAULT_SNAPSHOT.layout.length === 7 && DEFAULT_SNAPSHOT.layout.some(e => e.widget === 'clock') &&
+    DEFAULT_SNAPSHOT.layout.some(e => e.widget === 'stars') && DEFAULT_SNAPSHOT.layout.some(e => e.widget === 'countdown') &&
+    DEFAULT_SNAPSHOT.pages[0].layout.length === 7 &&
     DEFAULT_SNAPSHOT.layout.every(e => e.col >= 0 && e.row >= 0 && e.col + e.w <= 10 && e.row + e.h <= 7));
 
   check('hub parseHourLabel: 12h + 24h + bad labels',
@@ -350,9 +352,9 @@ try {
     JSON.stringify(snap.theme));
   check('hub snapshot: page/widgets/layout/chores/stars/shopping/notes from parent state',
     snap.currentPageId === 'main' && snap.currentPage === 'Main hub' &&
-    snap.widgets.join(',') === 'calendar,chores,clock,stars,shopping,notes' &&
-    snap.layout.length === 6 && snap.layout[2].widget === 'clock' && snap.layout[2].col === 0 && snap.layout[2].row === 4 &&
-    snap.layout[3].widget === 'stars' && snap.pages[0].layout.length === 6 &&
+    snap.widgets.join(',') === 'calendar,chores,clock,stars,notes,countdown,shopping' &&
+    snap.layout.length === 7 && snap.layout.some(e => e.widget === 'clock' && e.col === 8 && e.row === 0) &&
+    snap.layout.some(e => e.widget === 'stars') && snap.layout.some(e => e.widget === 'countdown') && snap.pages[0].layout.length === 7 &&
     snap.claraStars === 42 && snap.chores.length === 4 && snap.chores.includes('Dishes (waiting to rate)') &&
     !snap.chores.includes('Clean your room') && snap.shopping.includes('Bread') && snap.notes === 'Back to school Jan 4',
     JSON.stringify({ stars: snap.claraStars, chores: snap.chores, shop: snap.shopping, layout: snap.layout }));
@@ -499,10 +501,10 @@ try {
     /Bring to front/.test(parentApp) && /data-add="/.test(parentApp) &&
     /window\.FamilyHubGrid/.test(parentApp) && /tvSaveLayout/.test(parentApp) &&
     /function endDrag[\s\S]*tvSaveLayout/.test(parentApp));
-  check('parent: can edit Clara star amount anytime on Stars tab (demo + live)',
+  check('parent: can edit Clara star amount anytime on child details page (demo + live)',
     /id="stars-set"/.test(parentApp) && /id="stars-save"/.test(parentApp) && /data-star-adj/.test(parentApp) &&
     /FH\.setStars\(state, n, me\)/.test(parentApp) && /FB\.setStars\(n\)/.test(parentApp) &&
-    /id="home-stars"/.test(parentApp));
+    /function viewChild/.test(parentApp) && /tab='child'/.test(parentApp) && /home-clara/.test(parentApp));
   const css = fs.readFileSync(path.join(root, 'shared', 'theme.css'), 'utf8');
   check('theme.css: grid editor cards, resize handle, chips use theme vars',
     /\.tvgrid\{/.test(css) && /\.tvgcard\{/.test(css) && /\.tvgcard\.sel/.test(css) &&
@@ -607,11 +609,11 @@ try {
     /for i = 0 to n - 1/.test(hubBrs) && /m\.pool\[i\]/.test(hubBrs) &&
     /e\.widget = "clock"/.test(hubBrs) && /formatTime12/.test(hubBrs) &&
     /raw\.layout/.test(hubBrs) && /packLayout\(wl, pid = "main"\)/.test(hubBrs));
-  check('roku: demo/fallback data ships 10x7 layouts + clock/stars widgets, no weather/countdown',
-    /widget: "clock", col: 0, row: 4, w: 3, h: 3/.test(hubBrs) &&
-    /widget: "stars", col: 3, row: 4, w: 2, h: 3/.test(hubBrs) &&
-    !/"weather"/.test(hubBrs) && !/"countdown"/.test(hubBrs) &&
-    /if k = "clock" or|k = "notes" or k = "clock"/.test(hubBrs));
+  check('roku: demo/fallback data ships 10x7 layouts + clock/stars/countdown widgets, no weather',
+    /widget: "clock", col: 8, row: 0, w: 2, h: 2/.test(hubBrs) &&
+    /widget: "stars", col: 8, row: 2, w: 2, h: 2/.test(hubBrs) &&
+    /widget: "countdown", col: 2, row: 4, w: 3, h: 3/.test(hubBrs) &&
+    !/"weather"/.test(hubBrs) && /countdownLine/.test(hubBrs) && /sanitizeTimersRoku/.test(hubBrs));
 
   // ---- Monster Pack v7 + notifications static checks ----
   const mpClaraHtml = fs.readFileSync(path.join(root, 'clara-app', 'index.html'), 'utf8');

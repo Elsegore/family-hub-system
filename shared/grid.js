@@ -13,15 +13,17 @@
     { id: 'clock', label: 'Clock', w: 3, h: 2 },
     { id: 'stars', label: 'Stars', w: 2, h: 2 },
     { id: 'shopping', label: 'Shopping', w: 3, h: 3 },
+    { id: 'countdown', label: 'Countdown', w: 3, h: 3 },
     { id: 'notes', label: 'Notes', w: 2, h: 3 }
   ];
   var DEFAULT_MAIN_LAYOUT = [
-    { widget: 'calendar', col: 0, row: 0, w: 5, h: 4 },
-    { widget: 'chores', col: 5, row: 0, w: 5, h: 4 },
-    { widget: 'clock', col: 0, row: 4, w: 3, h: 3 },
-    { widget: 'stars', col: 3, row: 4, w: 2, h: 3 },
-    { widget: 'shopping', col: 5, row: 4, w: 3, h: 3 },
-    { widget: 'notes', col: 8, row: 4, w: 2, h: 3 }
+    { widget: 'calendar', col: 0, row: 0, w: 4, h: 4 },
+    { widget: 'chores', col: 4, row: 0, w: 4, h: 4 },
+    { widget: 'clock', col: 8, row: 0, w: 2, h: 2 },
+    { widget: 'stars', col: 8, row: 2, w: 2, h: 2 },
+    { widget: 'notes', col: 0, row: 4, w: 2, h: 3 },
+    { widget: 'countdown', col: 2, row: 4, w: 3, h: 3 },
+    { widget: 'shopping', col: 5, row: 4, w: 5, h: 3 }
   ];
 
   function clamp(n, lo, hi) {

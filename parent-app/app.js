@@ -1,4 +1,4 @@
-/* Parent app: BOTH parents (TJ + wife) have full control.
+﻿/* Parent app: BOTH parents (TJ + wife) have full control.
    Dollar value of stars appears ONLY here, as a private pricing helper.
    Demo mode: localStorage (shared/core.js). Live mode: shared/firebase.js. */
 (function(){
@@ -9,11 +9,12 @@ var live = !!(FB && FB.enabled());
 var state = live ? null : FH.loadState();
 var me = live ? null : 'parent-tj';            // demo: switch parent in Family tab; live: auth uid
 var tab = 'home';
+var childTab = 'home';           // where Back from child details returns
 var chosenStars = {};            // submissionId -> stars picked
 var liveStage = live ? 'loading' : 'demo'; // loading|signin|connecting|ready|denied|nomember|error
 var liveUser = null, liveMember = null, liveError = '', seedTried = false;
-var TABS = [['home','🏠','Home'],['chores','☰','Chores'],['calendar','📅','Calendar'],
-  ['stars','⭐','Stars'],['rewards','🎁','Rewards'],['tv','📺','TV'],['family','👨‍👩‍👧','Family']];
+var TABS = [['home','🏠','Home'],['chores','🧹','Chores'],['calendar','📅','Calendar'],
+  ['rewards','🎁','Rewards'],['tv','📺','TV'],['family','👨‍👩‍👧','Family']];
 var app = document.getElementById('app'), nav = document.getElementById('nav');
 var CAL = window.FamilyHubCalendar || null;
 var HUBJ = window.FamilyHubJson || null;
@@ -24,10 +25,29 @@ var calClient = CAL ? CAL.createClient({ onChange: function(st){
 }}) : null;
 var tvTimer = null, tvLastJson = '';
 var tvSelected = null, tvEditPage = null;
+var calendarView = 'month'; // month | week | planner
+var calendarCursor = new Date();
+var timerTick = null;
+var modal = null; // { kind, id? }
+
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){
+  return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+function save(){ if(!live) FH.saveState(state); render(); }
+function toast(msg){ var t=document.getElementById('toast');
+  t.innerHTML='<div class="toast">'+esc(msg)+'</div>';
+  setTimeout(function(){t.innerHTML='';},2600); }
+function liveFail(e){ toast(FB && FB.errorText ? FB.errorText(e) : ((e && e.message) || String(e))); }
+function myName(){
+  var m = state && FH.memberById(state, me);
+  return (m && m.name) || (liveMember && liveMember.name) || 'Parent';
+}
+function waiting(){ return state.submissions.filter(function(s){return s.status==='waiting';}); }
+function waitingRewards(){ return state.rewardRequests.filter(function(r){return r.status==='waiting';}); }
+function isParent(){ return !live || !!(liveMember && liveMember.role === 'parent'); }
 
 /* Live mode: publish the TV-safe hub snapshot to Firestore state/tv so the
-   Roku hub worker (/hub.json) shows theme/page/chore/stars changes within a
-   minute. Debounced and de-duplicated; never includes dollar values. */
+   Roku hub worker (/hub.json) shows theme/page/chore/stars/timer changes
+   within a minute. Debounced and de-duplicated; never includes dollar values. */
 function publishTv(){
   if (!live || !HUBJ || !FB || !FB.publishTvSnapshot) return;
   if (tvTimer) clearTimeout(tvTimer);
@@ -45,25 +65,24 @@ function publishTv(){
   }, 800);
 }
 
-function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){
-  return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
-function save(){ if(!live) FH.saveState(state); render(); }
-function toast(msg){ var t=document.getElementById('toast');
-  t.innerHTML='<div class="toast">'+esc(msg)+'</div>';
-  setTimeout(function(){t.innerHTML='';},2600); }
-function liveFail(e){ toast(FB && FB.errorText ? FB.errorText(e) : ((e && e.message) || String(e))); }
-function myName(){
-  var m = state && FH.memberById(state, me);
-  return (m && m.name) || (liveMember && liveMember.name) || 'Parent';
+function stopTimerTick(){
+  if (timerTick) { clearInterval(timerTick); timerTick = null; }
 }
-function waiting(){ return state.submissions.filter(function(s){return s.status==='waiting';}); }
-function waitingRewards(){ return state.rewardRequests.filter(function(r){return r.status==='waiting';}); }
-function daysUntil(month,day){ var now=new Date(); var y=now.getFullYear();
-  var d=new Date(y,month-1,day); if(d<new Date(y,now.getMonth(),now.getDate())) d=new Date(y+1,month-1,day);
-  return Math.round((d-new Date(y,now.getMonth(),now.getDate()))/86400000); }
+function ensureTimerTick(){
+  if (tab !== 'home' || !state || (live && liveStage !== 'ready')) { stopTimerTick(); return; }
+  if (timerTick) return;
+  timerTick = setInterval(function(){
+    if (tab !== 'home' || !state) { stopTimerTick(); return; }
+    app.querySelectorAll('[data-timer-remain]').forEach(function(el){
+      var id = el.getAttribute('data-timer-remain');
+      var t = (state.timers || []).find(function(x){ return x.id === id; });
+      if (t) el.textContent = FH.formatTimer(t.targetAt, Date.now());
+    });
+  }, 1000);
+}
 
 function render(){
-  if (live && liveStage !== 'ready') { renderLiveGate(); return; }
+  if (live && liveStage !== 'ready') { renderLiveGate(); stopTimerTick(); return; }
   FH.applyTheme(state.theme, document.documentElement);
   nav.innerHTML = TABS.map(function(t){
     return '<button data-tab="'+t[0]+'" class="'+(tab===t[0]?'active':'')+'"><span class="ic">'+t[1]+'</span>'+t[2]+'</button>';
@@ -72,25 +91,26 @@ function render(){
     tab=b.dataset.tab; render();
     if (tab==='calendar' && calClient && calState.status!=='disabled' && calClient.isStale(60000)) calClient.refresh();
   }; });
-  ({home:viewHome,chores:viewChores,calendar:viewCalendar,stars:viewStars,
-    rewards:viewRewards,tv:viewTv,family:viewFamily})[tab]();
+  ({home:viewHome,chores:viewChores,calendar:viewCalendar,rewards:viewRewards,tv:viewTv,family:viewFamily,child:viewChild})[tab]();
+  ensureTimerTick();
+  renderModal();
 }
 
 function renderLiveGate(){
   nav.innerHTML = '';
   FH.applyTheme(FH.THEME_PRESETS.mint, document.documentElement);
   if (liveStage === 'loading' || liveStage === 'connecting'){
-    app.innerHTML = '<p class="sub">Family Hub — Parent</p><h1>Connecting…</h1>'+
+    app.innerHTML = '<p class="sub">Family Hub - Parent</p><h1>Connecting...</h1>'+
       '<div class="card"><div class="title">Syncing with your family</div><div class="meta">'+
       (liveStage==='connecting'&&liveUser ? 'Signed in as '+esc(liveUser.email||'')+'. ' : '')+
-      'Loading chores, stars and theme…</div></div>';
+      'Loading chores, stars and theme...</div></div>';
     return;
   }
   if (liveStage === 'signin'){
-    app.innerHTML = '<p class="sub">Family Hub — Parent</p><h1>Sign in</h1>'+
+    app.innerHTML = '<p class="sub">Family Hub - Parent</p><h1>Sign in</h1>'+
       '<p class="sub">For TJ and Mom. Both parent accounts have full control.</p>'+
       '<div class="card"><label>Email</label><input id="li-email" type="email" autocomplete="username" placeholder="parent@example.com">'+
-      '<label>Password</label><input id="li-pass" type="password" autocomplete="current-password" placeholder="••••••••">'+
+      '<label>Password</label><input id="li-pass" type="password" autocomplete="current-password" placeholder="Password">'+
       '<button class="btn btn-accent" id="li-go" style="width:100%">Sign in</button>'+
       '<div id="li-err" class="meta" style="color:var(--accent);font-weight:700"></div></div>'+
       '<div class="card"><div class="meta">Live mode is on. Use the email/password you created in Firebase Authentication. '+
@@ -100,7 +120,7 @@ function renderLiveGate(){
       var pw=document.getElementById('li-pass').value;
       var err=document.getElementById('li-err');
       if(!em||!pw){ err.textContent='Enter your email and password.'; return; }
-      err.textContent='Signing in…';
+      err.textContent='Signing in...';
       FB.signIn(em,pw).catch(function(e){ err.textContent=e.message||String(e); });
     };
     document.getElementById('li-go').onclick=go;
@@ -108,7 +128,7 @@ function renderLiveGate(){
     return;
   }
   if (liveStage === 'nomember'){
-    app.innerHTML = '<p class="sub">Family Hub — Parent</p><h1>Account not linked</h1>'+
+    app.innerHTML = '<p class="sub">Family Hub - Parent</p><h1>Account not linked</h1>'+
       '<div class="card"><div class="title">'+esc((liveUser&&liveUser.email)||'This account')+'</div>'+
       '<div class="meta">Signed in, but no member profile was found for this account. In Firestore create '+
       '<b>families/&lt;FAMILY_ID&gt;/members/&lt;your auth UID&gt;</b> with fields name, role: "parent", avatar. '+
@@ -118,7 +138,7 @@ function renderLiveGate(){
     return;
   }
   if (liveStage === 'denied'){
-    app.innerHTML = '<p class="sub">Family Hub — Parent</p><h1>Parent account needed</h1>'+
+    app.innerHTML = '<p class="sub">Family Hub - Parent</p><h1>Parent account needed</h1>'+
       '<div class="card"><div class="title">'+esc((liveMember&&liveMember.name)||(liveUser&&liveUser.email)||'This account')+'</div>'+
       '<div class="meta">This account\'s role is "'+esc((liveMember&&liveMember.role)||'unknown')+'". The Parent app is only for parent accounts. '+
       (liveMember&&liveMember.role==='kid'?'Clara should use the Clara app.':'')+'</div>'+
@@ -126,8 +146,7 @@ function renderLiveGate(){
     document.getElementById('gate-out').onclick=function(){ FB.signOut().catch(liveFail); };
     return;
   }
-  // error / setup problem
-  app.innerHTML = '<p class="sub">Family Hub — Parent</p><h1>Can\'t connect</h1>'+
+  app.innerHTML = '<p class="sub">Family Hub - Parent</p><h1>Can\'t connect</h1>'+
     '<div class="card"><div class="title">Firebase setup needed</div><div class="meta">'+esc(liveError)+'</div>'+
     '<button class="btn btn-soft" id="gate-reload" style="margin-top:12px">Try again</button>'+
     (liveUser ? ' <button class="btn btn-soft" id="gate-out" style="margin-top:12px">Sign out</button>' : '')+'</div>';
@@ -140,8 +159,9 @@ function startNotify(){
   if(!live || !window.FamilyHubNotify) return;
   window.FamilyHubNotify.start({
     onTap: function(t){
-      var ok = ['home','chores','calendar','stars','rewards','tv','family'];
+      var ok = ['home','chores','calendar','rewards','tv','family','child'];
       tab = ok.indexOf(t) >= 0 ? t : 'home';
+      if (tab === 'child') childTab = 'home';
       render();
     },
     register: function(token, platform){
@@ -199,7 +219,7 @@ function startLive(){
 
 function signOutNow(){
   seedTried = false; chosenStars = {}; tab = 'home'; tvLastJson = '';
-  tvSelected = null; tvEditPage = null;
+  tvSelected = null; tvEditPage = null; modal = null;
   if (tvTimer) { clearTimeout(tvTimer); tvTimer = null; }
   FB.signOut().then(function(){ liveStage='signin'; state=null; render(); }).catch(liveFail);
 }
@@ -209,8 +229,8 @@ function approvalCard(s){
   var btns=''; for(var i=1;i<=s.maxStars;i++)
     btns+='<button data-stars="'+i+'" class="'+(picked===i?'sel':'')+'">⭐ '+i+'</button>';
   return '<div class="card"><div class="row"><div class="chip">⭐</div><div class="grow">'+
-    '<div class="title">'+esc(s.title)+'</div><div class="meta">Clara finished · '+esc(s.submittedAt)+
-    ' · up to '+s.maxStars+' stars</div></div></div>'+
+    '<div class="title">'+esc(s.title)+'</div><div class="meta">Clara finished - '+esc(s.submittedAt)+
+    ' - up to '+s.maxStars+' stars</div></div></div>'+
     '<div class="meta">Fewer stars if she whined or rushed it.</div>'+
     '<div class="starbtns" data-sub="'+s.id+'">'+btns+'</div>'+
     '<div class="row"><button class="btn btn-accent grow" data-approve="'+s.id+'">Approve +'+picked+' stars</button>'+
@@ -249,35 +269,69 @@ function wireApprovals(){
     toast(r.ok?'Sent back to Clara':r.error); save(); }; });
 }
 
+function timerCard(t){
+  return '<div class="card timer-card"><div class="row">'+
+    '<div class="timer-ico">'+esc(t.icon||'⏳')+'</div>'+
+    '<div class="grow"><div class="title">'+esc(t.title)+'</div>'+
+    '<div class="num" style="font-weight:800;color:var(--accent)" data-timer-remain="'+esc(t.id)+'">'+esc(FH.formatTimer(t.targetAt, Date.now()))+'</div>'+
+    '<div class="meta">'+esc(FH.formatTargetLabel(t.targetAt))+'</div></div>'+
+    (isParent()?'<button class="btn btn-soft btn-sm" data-timer-edit="'+esc(t.id)+'">Edit</button>':'')+
+    '</div></div>';
+}
+function openTimerModal(id){
+  modal = { kind:'timer', id:id||null };
+  renderModal();
+}
+function saveTimersList(next, msg){
+  next = FH.normalizeTimers(next);
+  if(live){
+    FB.saveTimers(next).then(function(){ if(msg) toast(msg); }).catch(liveFail);
+    return;
+  }
+  state.timers = next;
+  if(msg) toast(msg);
+  save();
+}
+function openShoppingModal(){ modal = { kind:'shopping' }; renderModal(); }
+
 function viewHome(){
   var w=waiting(), wr=waitingRewards();
   var today=state.chores.filter(function(c){return c.active;});
+  var timers = FH.normalizeTimers(state.timers || []);
   app.innerHTML =
    '<p class="sub">Good morning</p><h1>'+esc(state.familyName)+' ✨</h1>'+
-   '<p class="sub">Signed in as '+esc(myName())+(live?' · live sync':' · demo mode')+'</p>'+
+   '<p class="sub">Signed in as '+esc(myName())+(live?' - live sync':' - demo mode')+'</p>'+
+   '<div class="card" id="home-clara" style="cursor:pointer"><div class="row"><div class="chip">👧</div><div class="grow">'+
+   '<div class="title">Clara</div><div class="meta">⭐ '+state.clara.stars+' stars - tap for star details</div></div>'+
+   '<span class="pill">Open</span></div></div>'+
    '<div class="statgrid">'+
    '<div class="stat"><div class="num">'+w.length+'</div><div class="lbl">⭐ To rate</div></div>'+
    '<div class="stat"><div class="num">'+wr.length+'</div><div class="lbl">🎁 Requests</div></div>'+
-   '<div class="stat" id="home-stars" style="cursor:pointer"><div class="num">'+state.clara.stars+'</div><div class="lbl">⭐ Clara stars · tap to edit</div></div></div>'+
-   '<div class="grid2"><div class="card"><div class="meta">🎄 CHRISTMAS</div><div class="num" style="font-size:30px;font-weight:800;color:var(--accent)">'+daysUntil(12,25)+'</div><div class="meta">days to go</div></div>'+
-   '<div class="card"><div class="meta">🎆 NEW YEARS</div><div class="num" style="font-size:30px;font-weight:800;color:var(--accent)">'+daysUntil(1,1)+'</div><div class="meta">days to go</div></div></div>'+
+   '<div class="stat"><div class="num">'+state.clara.stars+'</div><div class="lbl">⭐ Clara stars</div></div></div>'+
+   '<div class="row" style="margin-top:14px;flex-wrap:wrap">'+
+   '<button class="btn btn-soft btn-sm" id="home-calendar">📅 Calendar</button>'+
+   '<button class="btn btn-soft btn-sm" id="home-shopping">🛒 Shopping list</button>'+
+   '</div>'+
+   '<h2>Countdowns</h2>'+
+   (timers.length ? timers.map(timerCard).join('') : '<div class="card"><div class="meta">No countdowns yet. Add one for birthdays, trips, school events, or holidays.</div></div>')+
+   (isParent()?'<button class="btn btn-soft" id="timer-add">+ Add countdown</button>':'')+
    (w.length?'<h2>Waiting to rate</h2>'+w.map(approvalCard).join(''):'')+
-   '<h2>Today\'s chores</h2><div class="card"><div class="title">👾 Clara</div>'+
+   '<h2>Today\'s chores</h2><div class="card"><div class="title">👧 Clara</div>'+
    today.map(function(c){
      var pend=w.some(function(s){return s.choreId===c.id;});
-     return '<div class="row" style="margin-top:12px"><div class="chip">'+c.icon+'</div><div class="grow">'+
-       '<div class="title">'+esc(c.title)+'</div><div class="meta">⭐ '+c.stars+' · by '+esc(c.dueTime)+
-       (pend?' · <span class="waiting">waiting to rate</span>':'')+'</div></div></div>';
+     return '<div class="row" style="margin-top:12px"><div class="chip">'+esc(c.icon||'🧹')+'</div><div class="grow">'+
+       '<div class="title">'+esc(c.title)+'</div><div class="meta">⭐ '+c.stars+' - by '+esc(c.dueTime)+
+       (pend?' - <span class="waiting">waiting to rate</span>':'')+'</div></div></div>';
    }).join('')+'</div>'+
    '<h2>Pending rewards</h2><div class="card">'+(wr.length?wr.map(function(r){
-     return '<div class="row"><div class="grow"><div class="title">'+esc(r.title)+'</div>'+
+     return '<div class="row" style="margin:8px 0"><div class="grow"><div class="title">'+esc(r.title)+'</div>'+
      '<div class="meta">⭐ '+r.stars+' stars</div></div>'+
-     '<button class="btn btn-accent btn-sm" data-reward-ok="'+r.id+'">Approve</button>'+
-     '<button class="btn btn-soft btn-sm" data-reward-back="'+r.id+'">Send back</button></div>';
+     '<button class="btn btn-accent btn-sm" data-reward-ok="'+esc(r.id)+'">Approve</button>'+
+     '<button class="btn btn-soft btn-sm" data-reward-back="'+esc(r.id)+'">Send back</button></div>';
    }).join(''):'<div class="meta">No reward requests waiting right now.</div>')+'</div>'+
    '<div class="card" style="background:#123524;color:#eaffea"><div class="row"><div class="grow">'+
    '<div class="title">📺 Family Hub TV</div><div class="meta" style="color:#bfe3c8">Showing: '+
-   esc((state.hub.pages.find(function(p){return p.id===state.hub.currentPageId;})||{}).name||'')+
+   esc((state.hub.pages.find(function(p){return p.id===state.hub.currentPageId;})||{}).name||'Main hub')+
    '</div></div><button class="btn btn-gold btn-sm" id="go-tv">Control</button></div></div>';
   wireApprovals();
   app.querySelectorAll('[data-reward-ok]').forEach(function(b){ b.onclick=function(){
@@ -297,111 +351,37 @@ function viewHome(){
     if(live){ FB.sendBackRewardRequest(id).then(function(){ toast('Sent back to Clara'); }).catch(liveFail); return; }
     var r=FH.sendBackRewardRequest(state,id,me);
     toast(r.ok?'Sent back to Clara':r.error); save(); }; });
+  document.getElementById('home-clara').onclick=function(){ childTab='home'; tab='child'; render(); };
   document.getElementById('go-tv').onclick=function(){tab='tv';render();};
-  document.getElementById('home-stars').onclick=function(){tab='stars';render();};
+  document.getElementById('home-calendar').onclick=function(){tab='calendar';render();
+    if (calClient && calState.status!=='disabled' && calClient.isStale(60000)) calClient.refresh(); };
+  document.getElementById('home-shopping').onclick=openShoppingModal;
+  var ta=document.getElementById('timer-add'); if(ta) ta.onclick=function(){ openTimerModal(null); };
+  app.querySelectorAll('[data-timer-edit]').forEach(function(b){ b.onclick=function(){ openTimerModal(b.dataset.timerEdit); }; });
 }
 
-function viewChores(){
-  app.innerHTML='<h1>Chores</h1><p class="sub">'+state.chores.filter(function(c){return c.active;}).length+
-   ' chores in rotation · Clara</p>'+
-   state.chores.map(function(c){
-     return '<div class="card"><div class="row"><div class="chip">'+c.icon+'</div><div class="grow">'+
-     '<div class="title">'+esc(c.title)+'</div><div class="meta">'+esc(c.schedule)+' · ⭐ '+c.stars+
-     ' · by '+esc(c.dueTime)+' · added by '+esc(c.addedBy)+(c.active?'':' · OFF')+'</div></div>'+
-     '<button class="btn btn-soft btn-sm" data-toggle="'+c.id+'">'+(c.active?'Turn off':'Turn on')+'</button>'+
-     '<button class="btn btn-soft btn-sm" data-del="'+c.id+'">🗑</button></div></div>';
-   }).join('')+
-   '<h2>+ New chore</h2><div class="card"><label>Chore name</label><input id="nc-title" placeholder="Feed the cat">'+
-   '<label>Stars (up to)</label><input id="nc-stars" type="number" value="3" min="1" max="20">'+
-   '<label>Schedule</label><input id="nc-sched" value="Every day">'+
-   '<label>Due by</label><input id="nc-due" value="7:00 PM">'+
-   '<button class="btn btn-accent" id="nc-add">Add chore</button></div>';
-  app.querySelectorAll('[data-toggle]').forEach(function(b){ b.onclick=function(){
-    var c=state.chores.find(function(x){return x.id===b.dataset.toggle;}); if(!c)return;
-    if(live){ FB.saveChore(Object.assign({},c,{active:!c.active})).catch(liveFail); return; }
-    c.active=!c.active; save(); }; });
-  app.querySelectorAll('[data-del]').forEach(function(b){ b.onclick=function(){
-    if(live){ FB.deleteChore(b.dataset.del).catch(liveFail); return; }
-    state.chores=state.chores.filter(function(x){return x.id!==b.dataset.del;}); save(); }; });
-  document.getElementById('nc-add').onclick=function(){
-    var title=document.getElementById('nc-title').value.trim(); if(!title){toast('Name the chore first');return;}
-    var chore={id:'chore-'+Date.now(),title:title,icon:'⭐',
-      stars:Number(document.getElementById('nc-stars').value)||3,
-      schedule:document.getElementById('nc-sched').value,days:[0,1,2,3,4,5,6],
-      dueTime:document.getElementById('nc-due').value,assignee:'clara',active:true,
-      addedBy:myName()};
-    if(live){ FB.saveChore(chore).then(function(){toast('Chore added');}).catch(liveFail); return; }
-    state.chores.push(chore);
-    toast('Chore added'); save(); };
-}
-
-function calEventCard(e){
-  var meta=[e.when]; if(e.location) meta.push(e.location);
-  return '<div class="card"><div class="row"><div class="chip">'+(e.allDay?'📅':'🕒')+'</div><div class="grow">'+
-    '<div class="title">'+esc(e.title)+'</div><div class="meta">'+esc(meta.join(' · '))+'</div></div>'+
-    (e.recurring?'<span class="pill">Repeats</span>':'')+'</div></div>';
-}
-function calEventsHtml(events){
-  if(!CAL) return '';
-  return CAL.groupByDay(events).map(function(g){
-    return '<div class="cal-day">'+esc(g.label)+'</div>'+g.events.map(calEventCard).join('');
-  }).join('');
-}
-function viewCalendar(){
-  var head='<h1>Calendar</h1><p class="sub">Read-only from Google Calendar (via your calendar worker). '+
-    'Add events in Google Calendar or ask Astro — they show here and on the TV.</p>';
-  if(!CAL || calState.status==='disabled'){
-    app.innerHTML=head+
-      '<div class="card"><div class="title">Calendar worker not connected yet</div><div class="meta">Deploy calendar-worker/ '+
-      'and set CALENDAR_WORKER_URL in shared/firebase-config.js (README Step 4), then rebuild the app. '+
-      'Never paste the secret iCal link into the app.</div></div>'+
-      '<h2>Sample events</h2>'+state.calendarDemo.map(function(e){
-        return '<div class="card"><div class="row"><div class="chip">📅</div><div class="grow">'+
-        '<div class="title">'+esc(e.title)+'</div><div class="meta">'+esc(e.when)+'</div></div></div></div>';
-      }).join('');
-    return;
-  }
-  var events=calState.events||[], status=calState.status, html=head;
-  if(status==='loading' && !events.length){
-    html+='<div class="card"><div class="title">Loading calendar…</div><div class="meta">Fetching the next 30 days from your calendar worker.</div></div>';
-  } else if(status==='error' && !events.length){
-    html+='<div class="card"><div class="title">Couldn\'t load the calendar</div><div class="meta">'+esc(calState.error||'Unknown error')+
-      '</div><button class="btn btn-soft" id="cal-refresh" style="margin-top:10px">Try again</button></div>';
-  } else {
-    if(status==='error') html+='<div class="card"><div class="meta">⚠️ '+esc(calState.error||'Refresh failed')+' — showing the last loaded events.</div></div>';
-    html+=events.length?calEventsHtml(events):
-      '<div class="card"><div class="title">No events in the next 30 days</div><div class="meta">Add one in Google Calendar and it will show up here within a few minutes.</div></div>';
-    var updated=CAL.formatUpdated(calState.fetchedAt);
-    html+='<div class="card"><div class="row"><div class="grow"><div class="meta">'+
-      (updated?'Updated '+esc(updated)+' · ':'')+'Read-only · refreshes every 5 minutes'+
-      (status==='loading'?' · refreshing…':'')+'</div></div>'+
-      '<button class="btn btn-soft btn-sm" id="cal-refresh" '+(status==='loading'?'disabled':'')+'>Refresh</button></div>'+
-      '<div class="meta" style="margin-top:8px">Recurring events are expanded for the next 30 days. The secret iCal link stays only in the Cloudflare worker.</div></div>';
-  }
-  app.innerHTML=html;
-  var btn=document.getElementById('cal-refresh');
-  if(btn) btn.onclick=function(){ if(calClient) calClient.refresh(); };
-}
-
-function viewStars(){
-  app.innerHTML='<h1>Stars</h1><div class="card"><div class="title">👾 Clara: ⭐ '+state.clara.stars+' stars</div>'+
-   '<div class="meta">'+state.clara.streakDays+'-day streak</div></div>'+
-   '<h2>Edit star amount</h2><div class="card"><label>Clara\'s stars right now</label>'+
-   '<input id="stars-set" type="number" min="0" max="1000000" step="1" value="'+state.clara.stars+'">'+
-   '<div class="chips">'+
-   '<button class="btn btn-soft btn-sm" data-star-adj="-5">−5</button>'+
-   '<button class="btn btn-soft btn-sm" data-star-adj="-1">−1</button>'+
-   '<button class="btn btn-soft btn-sm" data-star-adj="1">+1</button>'+
-   '<button class="btn btn-soft btn-sm" data-star-adj="5">+5</button>'+
-   '<button class="btn btn-soft btn-sm" data-star-adj="10">+10</button></div>'+
-   '<button class="btn btn-accent" id="stars-save">Save star amount</button>'+
-   '<div class="meta" style="margin-top:8px">Parents can fix the balance or add bonus stars anytime. '+
-   'Saves in history and updates Clara\'s app and the TV stars card.</div></div>'+
-   '<div class="private-note">🔒 Parent-only: at your private rate that is about $'+
-   FH.starValueDollars(state.clara.stars)+' of rewards. Clara and the TV never see dollar values.</div>'+
-   '<h2>History</h2>'+state.history.map(function(h){
-     return '<div class="card"><div class="title">'+esc(h.text)+'</div><div class="meta">'+esc(h.at)+'</div></div>';
-   }).join('');
+function viewChild(){
+  var clara = state.clara || { stars:0, streakDays:0 };
+  app.innerHTML = '<button class="back-link" id="child-back">← Back</button>'+
+    '<h1>Clara</h1><p class="sub">Star balance, history, and parent controls.</p>'+
+    '<div class="card"><div class="title">👧 Clara: ⭐ '+clara.stars+' stars</div>'+
+    '<div class="meta">'+(clara.streakDays||0)+'-day streak</div></div>'+
+    '<h2>Edit star amount</h2><div class="card"><label>Clara\'s stars right now</label>'+
+    '<input id="stars-set" type="number" min="0" max="1000000" step="1" value="'+clara.stars+'">'+
+    '<div class="chips">'+
+    '<button class="btn btn-soft btn-sm" data-star-adj="-5">-5</button>'+
+    '<button class="btn btn-soft btn-sm" data-star-adj="-1">-1</button>'+
+    '<button class="btn btn-soft btn-sm" data-star-adj="1">+1</button>'+
+    '<button class="btn btn-soft btn-sm" data-star-adj="5">+5</button>'+
+    '<button class="btn btn-soft btn-sm" data-star-adj="10">+10</button></div>'+
+    '<button class="btn btn-accent" id="stars-save">Save star amount</button>'+
+    '<div class="meta" style="margin-top:8px">Parents can fix the balance or add bonus stars anytime. Saves in history and updates Clara\'s app and the TV stars card.</div></div>'+
+    '<div class="private-note">Parent-only: at your private rate that is about $'+
+    FH.starValueDollars(clara.stars)+' of rewards. Clara and the TV never see dollar values.</div>'+
+    '<h2>History</h2>'+(state.history||[]).map(function(h){
+      return '<div class="card"><div class="title">'+esc(h.text)+'</div><div class="meta">'+esc(h.at)+'</div></div>';
+    }).join('');
+  document.getElementById('child-back').onclick=function(){ tab = childTab || 'home'; render(); };
   function saveStars(val){
     if (val === '' || !isFinite(Number(val)) || Number(val) < 0){ toast('Enter 0 or more stars'); return; }
     var n = Math.min(1000000, Math.round(Number(val)));
@@ -425,43 +405,79 @@ function viewStars(){
   }; });
 }
 
+function iconPickerHtml(icons, selected, id){
+  return '<div class="icon-pick" id="'+esc(id)+'">'+icons.map(function(ic){
+    return '<button type="button" data-icon="'+esc(ic)+'" class="'+(ic===selected?'sel':'')+'">'+esc(ic)+'</button>';
+  }).join('')+'</div>';
+}
+function wireIconPicker(id, onPick){
+  var box=document.getElementById(id); if(!box) return;
+  box.querySelectorAll('button[data-icon]').forEach(function(b){ b.onclick=function(){
+    box.querySelectorAll('button[data-icon]').forEach(function(x){ x.classList.toggle('sel', x===b); });
+    onPick(b.getAttribute('data-icon'));
+  }; });
+}
+
+function viewChores(){
+  app.innerHTML='<h1>Chores</h1><p class="sub">'+state.chores.filter(function(c){return c.active;}).length+
+   ' chores in rotation - Clara</p>'+
+   (isParent()?'<button class="btn btn-accent" id="chore-new">+ New chore</button>':'')+
+   state.chores.map(function(c){
+     return '<div class="card"><div class="row"><div class="chip">'+esc(c.icon||'🧹')+'</div><div class="grow">'+
+     '<div class="title">'+esc(c.title)+'</div><div class="meta">'+esc(c.schedule||'')+' - ⭐ '+c.stars+
+     ' - by '+esc(c.dueTime||'')+' - added by '+esc(c.addedBy||'')+(c.active===false?' - OFF':'')+'</div></div></div>'+
+     (isParent()?'<div class="chips"><button class="btn btn-soft btn-sm" data-chore-edit="'+esc(c.id)+'">Edit</button>'+
+     '<button class="btn btn-soft btn-sm" data-toggle="'+esc(c.id)+'">'+(c.active===false?'Turn on':'Turn off')+'</button>'+
+     '<button class="btn btn-soft btn-sm" data-del="'+esc(c.id)+'">Delete</button></div>':'')+
+     '</div>';
+   }).join('');
+  var nb=document.getElementById('chore-new'); if(nb) nb.onclick=function(){ modal={kind:'chore',id:null}; renderModal(); };
+  app.querySelectorAll('[data-chore-edit]').forEach(function(b){ b.onclick=function(){ modal={kind:'chore',id:b.dataset.choreEdit}; renderModal(); }; });
+  app.querySelectorAll('[data-toggle]').forEach(function(b){ b.onclick=function(){
+    var c=state.chores.find(function(x){return x.id===b.dataset.toggle;}); if(!c)return;
+    if(live){ FB.saveChore(Object.assign({},c,{active:c.active===false})).catch(liveFail); return; }
+    c.active = c.active===false; save(); }; });
+  app.querySelectorAll('[data-del]').forEach(function(b){ b.onclick=function(){
+    if(!confirm('Delete this chore?')) return;
+    if(live){ FB.deleteChore(b.dataset.del).catch(liveFail); return; }
+    state.chores=state.chores.filter(function(x){return x.id!==b.dataset.del;}); save(); }; });
+}
+
 function viewRewards(){
   function rewardCard(r){
-    return '<div class="card"><div class="row"><div class="chip">'+r.icon+'</div><div class="grow">'+
-    '<div class="title">'+esc(r.title)+'</div><div class="meta">⭐ '+r.stars+' stars · parent value $'+
-    FH.starValueDollars(r.stars)+'</div></div>'+
-    '<button class="btn btn-soft btn-sm" data-rdel="'+r.id+'">🗑</button></div></div>';
+    return '<div class="card"><div class="row"><div class="chip">'+esc(r.icon||'🎁')+'</div><div class="grow">'+
+    '<div class="title">'+esc(r.title)+'</div><div class="meta">⭐ '+r.stars+' stars - parent value $'+
+    FH.starValueDollars(r.stars)+'</div></div></div>'+
+    (isParent()?'<div class="chips"><button class="btn btn-soft btn-sm" data-reward-edit="'+esc(r.id)+'">Edit</button>'+
+    '<button class="btn btn-soft btn-sm" data-rdel="'+esc(r.id)+'">Delete</button></div>':'')+'</div>';
   }
   app.innerHTML='<h1>Rewards</h1><p class="sub">What stars can be traded for. Dollar values are parent-only pricing help.</p>'+
+   (isParent()?'<button class="btn btn-accent" id="reward-new">+ New reward</button>':'')+
    '<h2>Rewards</h2>'+state.rewards.filter(function(r){return r.kind==='reward';}).map(rewardCard).join('')+
-   '<h2>Avatars · monster items</h2><p class="sub">Star prices for Clara\'s monster shop. Dollar values are parent-only pricing help. Hidden items disappear from her shop.</p>'+
+   '<h2>Avatars - monster items</h2><p class="sub">Star prices for Clara\'s monster shop. Dollar values are parent-only pricing help. Hidden items disappear from her shop.</p>'+
    (function(){
-     if(!MONSTER_CATALOG) return '';
+     if(!window.MONSTER_CATALOG) return '<div class="card"><div class="meta">Loading monster catalog...</div></div>';
      var out='';
      ['hats','clothes','face','props','pets','backdrops'].forEach(function(cat){
-       MONSTER_CATALOG.items.filter(function(x){return x.category===cat;}).forEach(function(raw){
-         var it=FH.findCatalogItem(state, raw.id) || {};
+       window.MONSTER_CATALOG.items.filter(function(x){return x.category===cat;}).forEach(function(raw){
+         var it=FH.findCatalogItem(state, raw.id) || raw || {};
          var hidden=((state.shop&&state.shop.hidden)||[]).indexOf(raw.id)>=0;
          out+='<div class="card"><div class="row">'+
-           (it.png?'<div class="chip"><img src="'+esc(monsterBase()+it.png)+'" style="width:32px;height:32px"></div>':'')+
+           (it.png?'<div class="chip"><img src="'+esc(monsterBase()+it.png)+'" style="width:32px;height:32px" alt=""></div>':'')+
            '<div class="grow"><div class="title">'+esc(it.title)+(hidden?' <span class="pill">Hidden</span>':'')+'</div>'+
-           '<div class="meta">⭐ '+it.stars+' stars · parent $'+FH.starValueDollars(it.stars)+'</div></div>'+
-           '<button class="btn btn-soft btn-sm" data-gift="'+it.id+'">Gift</button></div>'+
-           '<div class="row" style="margin-top:8px"><input type="number" min="1" value="'+it.stars+'" data-price-in="'+it.id+'" style="width:88px">'+
-           '<button class="btn btn-soft btn-sm" data-price-save="'+it.id+'">Save ⭐ price</button>'+
-           '<button class="btn btn-soft btn-sm" data-hide="'+it.id+'" data-hidden="'+(hidden?'1':'0')+'">'+(hidden?'Show':'Hide')+'</button></div></div>';
+           '<div class="meta">⭐ '+it.stars+' stars - parent $'+FH.starValueDollars(it.stars)+'</div></div>'+
+           '<button class="btn btn-soft btn-sm" data-gift="'+esc(it.id)+'">Gift</button></div>'+
+           '<div class="row" style="margin-top:8px"><input type="number" min="1" value="'+it.stars+'" data-price-in="'+esc(it.id)+'" style="width:88px">'+
+           '<button class="btn btn-soft btn-sm" data-price-save="'+esc(it.id)+'">Save ⭐ price</button>'+
+           '<button class="btn btn-soft btn-sm" data-hide="'+esc(it.id)+'" data-hidden="'+(hidden?'1':'0')+'">'+(hidden?'Show':'Hide')+'</button></div></div>';
        });
      });
      return out;
-   })()+
-   '<h2>+ New reward</h2><div class="card"><label>Name</label><input id="nr-title" placeholder="Stay up 30 min late">'+
-   '<label>Stars</label><input id="nr-stars" type="number" value="10" min="1">'+
-   '<div class="meta" id="nr-value"></div>'+
-   '<button class="btn btn-accent" id="nr-add">Add reward</button></div>';
-  var starsIn=document.getElementById('nr-stars'), val=document.getElementById('nr-value');
-  function upd(){ val.textContent='Parent-only value: about $'+FH.starValueDollars(Number(starsIn.value)||0); }
-  starsIn.oninput=upd; upd();
+   })();
+  var nr=document.getElementById('reward-new'); if(nr) nr.onclick=function(){ modal={kind:'reward',id:null}; renderModal(); };
+  app.querySelectorAll('[data-reward-edit]').forEach(function(b){ b.onclick=function(){ modal={kind:'reward',id:b.dataset.rewardEdit}; renderModal(); }; });
   app.querySelectorAll('[data-rdel]').forEach(function(b){ b.onclick=function(){
+    if(!confirm('Delete this reward?')) return;
     if(live){ FB.deleteReward(b.dataset.rdel).catch(liveFail); return; }
     state.rewards=state.rewards.filter(function(x){return x.id!==b.dataset.rdel;}); save(); }; });
   app.querySelectorAll('[data-gift]').forEach(function(b){ b.onclick=function(){
@@ -489,19 +505,167 @@ function viewRewards(){
   app.querySelectorAll('[data-hide]').forEach(function(b){ b.onclick=function(){
     var id=b.dataset.hide, hide=b.dataset.hidden!=='1';
     updateShop(function(st){ return FH.setShopHidden(st,id,hide); }, hide?'Hidden from Clara':'Shown in shop'); }; });
-  document.getElementById('nr-add').onclick=function(){
-    var title=document.getElementById('nr-title').value.trim(); if(!title){toast('Name it first');return;}
-    var reward={id:'reward-'+Date.now(),title:title,icon:'🎁',
-      stars:Number(starsIn.value)||10,kind:'reward',active:true};
-    if(live){ FB.saveReward(reward).then(function(){toast('Reward added');}).catch(liveFail); return; }
-    state.rewards.push(reward);
-    toast('Reward added'); save(); };
+}
+
+function calEventCard(e){
+  var meta=[e.when]; if(e.location) meta.push(e.location);
+  return '<div class="card"><div class="row"><div class="chip">'+(e.allDay?'📅':'⏰')+'</div><div class="grow">'+
+    '<div class="title">'+esc(e.title)+'</div><div class="meta">'+esc(meta.join(' - '))+'</div></div>'+
+    (e.recurring?'<span class="pill">Repeats</span>':'')+'</div></div>';
+}
+function calEventsHtml(events){
+  if(!CAL) return '';
+  return CAL.groupByDay(events).map(function(g){
+    return '<div class="cal-day">'+esc(g.label)+'</div>'+g.events.map(calEventCard).join('');
+  }).join('');
+}
+function ensureCalRange(){
+  if(!calClient || !CAL || calState.status==='disabled') return;
+  var range = null, days = 30;
+  if(calendarView==='month'){
+    range = CAL.monthRange(calendarCursor.getFullYear(), calendarCursor.getMonth());
+    days = 45;
+  } else if(calendarView==='week'){
+    range = CAL.weekRange(calendarCursor);
+    days = 14;
+  } else {
+    var from = new Date(); var to = CAL.addDays(from, 13);
+    range = { from: CAL.dayKey(from), to: CAL.dayKey(to) };
+    days = 14;
+  }
+  calClient.refresh({ days: days, from: range.from, to: range.to, force: true });
+}
+function viewCalendar(){
+  var head='<h1>Calendar</h1><p class="sub">Read-only from Google Calendar (via your calendar worker). '+
+    'Add events in Google Calendar - they show here and on the TV.</p>';
+  if(!CAL || calState.status==='disabled'){
+    app.innerHTML=head+
+      '<div class="card"><div class="title">Calendar worker not connected yet</div><div class="meta">Deploy calendar-worker/ '+
+      'and set CALENDAR_WORKER_URL in shared/firebase-config.js (README Step 4), then rebuild the app. '+
+      'Never paste the secret iCal link into the app.</div></div>'+
+      '<h2>Sample events</h2>'+(state.calendarDemo||[]).map(function(e){
+        return '<div class="card"><div class="row"><div class="chip">📅</div><div class="grow">'+
+        '<div class="title">'+esc(e.title)+'</div><div class="meta">'+esc(e.when)+'</div></div></div></div>';
+      }).join('');
+    return;
+  }
+  var events=calState.events||[], status=calState.status;
+  var navHtml='<div class="calendar-switch">'+
+    ['month','week','planner'].map(function(v){
+      var label=v==='month'?'Month':(v==='week'?'Week':'Planner');
+      return '<button class="btn '+(calendarView===v?'btn-accent':'btn-soft')+' btn-sm" data-calview="'+v+'">'+label+'</button>';
+    }).join('')+
+    '</div>'+
+    '<div class="row" style="margin:8px 0"><button class="btn btn-soft btn-sm" id="cal-prev">←</button>'+
+    '<div class="grow" style="text-align:center;font-weight:800">'+esc(calTitle())+'</div>'+
+    '<button class="btn btn-soft btn-sm" id="cal-next">→</button></div>'+
+    '<div class="row" style="margin:0 0 8px"><button class="btn btn-soft btn-sm" id="cal-today">Today</button>'+
+    '<button class="btn btn-soft btn-sm" id="cal-refresh" '+(status==='loading'?'disabled':'')+'>'+(status==='loading'?'Loading...':'Refresh')+'</button></div>';
+
+  var body='';
+  if(status==='loading' && !events.length){
+    body='<div class="card"><div class="title">Loading calendar...</div><div class="meta">Fetching events from your calendar worker.</div></div>';
+  } else if(status==='error' && !events.length){
+    body='<div class="card"><div class="title">Couldn\'t load the calendar</div><div class="meta">'+esc(calState.error||'Unknown error')+
+      '</div></div>';
+  } else {
+    if(status==='error') body+='<div class="card"><div class="meta">⚠ '+esc(calState.error||'Refresh failed')+' - showing the last loaded events.</div></div>';
+    if(calendarView==='month') body+=renderMonthCalendar(events);
+    else if(calendarView==='week') body+=renderWeekCalendar(events);
+    else body+=renderPlannerCalendar(events);
+    var updated=CAL.formatUpdated(calState.fetchedAt);
+    body+='<div class="card"><div class="meta">'+
+      (updated?'Updated '+esc(updated)+' - ':'')+'Read-only - refreshes automatically'+
+      (status==='loading'?' - refreshing...':'')+'</div>'+
+      '<div class="meta" style="margin-top:8px">Recurring events are expanded for the shown range. The secret iCal link stays only in the Cloudflare worker.</div></div>';
+  }
+  app.innerHTML=head+navHtml+body;
+  app.querySelectorAll('[data-calview]').forEach(function(b){ b.onclick=function(){ calendarView=b.dataset.calview; render(); ensureCalRange(); }; });
+  document.getElementById('cal-prev').onclick=function(){ moveCalendar(-1); };
+  document.getElementById('cal-next').onclick=function(){ moveCalendar(1); };
+  document.getElementById('cal-today').onclick=function(){ calendarCursor=new Date(); render(); ensureCalRange(); };
+  var btn=document.getElementById('cal-refresh'); if(btn) btn.onclick=function(){ ensureCalRange(); };
+  wireCalendarDayPicks();
+}
+function calTitle(){
+  var months=['January','February','March','April','May','June','July','August','September','October','November','December'];
+  if(calendarView==='month') return months[calendarCursor.getMonth()]+' '+calendarCursor.getFullYear();
+  if(calendarView==='week'){
+    var days=CAL.weekDates(calendarCursor);
+    return CAL.formatDayLabel(days[0], new Date())+' - '+CAL.formatDayLabel(days[6], days[0]);
+  }
+  return 'Next 14 days';
+}
+function moveCalendar(dir){
+  if(calendarView==='month') calendarCursor = new Date(calendarCursor.getFullYear(), calendarCursor.getMonth()+dir, 1);
+  else if(calendarView==='week') calendarCursor = CAL.addDays(calendarCursor, dir*7);
+  else calendarCursor = CAL.addDays(calendarCursor, dir*14);
+  render(); ensureCalRange();
+}
+function renderMonthCalendar(events){
+  var by = CAL.eventsByLocalDate(events);
+  var matrix = CAL.monthMatrix(calendarCursor.getFullYear(), calendarCursor.getMonth());
+  var today = CAL.dayKey(new Date());
+  var out = '<div class="month-grid">';
+  ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].forEach(function(d){ out+='<div class="month-head">'+d+'</div>'; });
+  matrix.forEach(function(week){
+    week.forEach(function(day){
+      var key = CAL.dayKey(day);
+      var inMonth = day.getMonth() === calendarCursor.getMonth();
+      var ev = by[key] || [];
+      var dots = ev.slice(0,3).map(function(){ return '<span class="month-dot"></span>'; }).join('');
+      out += '<div class="month-cell'+(inMonth?'':' muted')+(key===today?' today':'')+'" data-cal-jump="'+key+'">'+
+        '<div class="month-day">'+day.getDate()+'</div>'+
+        '<div class="month-dots">'+dots+(ev.length>3?'<span class="month-more">+'+(ev.length-3)+'</span>':'')+'</div></div>';
+    });
+  });
+  out += '</div>';
+  // selected day detail = cursor day
+  var selKey = CAL.dayKey(calendarCursor);
+  var selEvents = by[selKey] || [];
+  out += '<h2>'+esc(CAL.formatDayLabel(calendarCursor, new Date()))+'</h2>';
+  out += selEvents.length ? selEvents.map(calEventCard).join('') : '<div class="card"><div class="meta">No events on this day.</div></div>';
+  return out;
+}
+function renderWeekCalendar(events){
+  var by = CAL.eventsByLocalDate(events);
+  var days = CAL.weekDates(calendarCursor);
+  var today = CAL.dayKey(new Date());
+  var out = '';
+  days.forEach(function(day){
+    var key = CAL.dayKey(day);
+    var ev = by[key] || [];
+    out += '<div class="agenda-date'+(key===today?'':'')+'">'+esc(CAL.formatDayLabel(day, new Date()))+'</div>';
+    out += ev.length ? ev.map(calEventCard).join('') : '<div class="card"><div class="meta">No events.</div></div>';
+  });
+  return '<div class="week-list">'+out+'</div>';
+}
+function renderPlannerCalendar(events){
+  var by = CAL.eventsByLocalDate(events);
+  var start = new Date();
+  var out='';
+  for(var i=0;i<14;i++){
+    var day = CAL.addDays(start, i);
+    var key = CAL.dayKey(day);
+    var ev = by[key] || [];
+    out += '<div class="agenda-date">'+esc(CAL.formatDayLabel(day, new Date()))+'</div>';
+    out += ev.length ? ev.map(calEventCard).join('') : '<div class="card"><div class="meta">No events.</div></div>';
+  }
+  return out;
+}
+function wireCalendarDayPicks(){
+  app.querySelectorAll('[data-cal-jump]').forEach(function(el){ el.onclick=function(){
+    var p = String(el.getAttribute('data-cal-jump')||'').split('-');
+    if(p.length===3) calendarCursor = new Date(Number(p[0]), Number(p[1])-1, Number(p[2]));
+    render();
+  }; });
 }
 
 function updateHub(mutator, msg){
   if(live){
     var hub=JSON.parse(JSON.stringify(state.hub));
     mutator(hub);
+    // normalize in-memory shape after local mutation? saveHub validates server-side; keep local optimistic via state listeners in live mode.
     FB.saveHub(hub).then(function(){ if(msg) toast(msg); }).catch(liveFail);
     return;
   }
@@ -509,7 +673,6 @@ function updateHub(mutator, msg){
   if(msg) toast(msg);
   save();
 }
-
 function labelToTime(s){
   var h=(HUBJ&&HUBJ.parseHourLabel)?HUBJ.parseHourLabel(s,21):21;
   var m=String(s||'').match(/:(\d{2})/);
@@ -534,7 +697,7 @@ function tvPlaceCard(card, e, idx){
   card.style.left='calc('+(e.col*cw)+'% + 2px)'; card.style.top='calc('+(e.row*ch)+'% + 2px)';
   card.style.width='calc('+(e.w*cw)+'% - 4px)'; card.style.height='calc('+(e.h*ch)+'% - 4px)';
   if (idx!=null) card.style.zIndex=String(10+idx);
-  var sz=card.querySelector('.tvgsize'); if (sz) sz.textContent=e.w+'×'+e.h;
+  var sz=card.querySelector('.tvgsize'); if (sz) sz.textContent=e.w+'x'+e.h;
 }
 function tvSaveLayout(pageId, layout, msg){
   updateHub(function(h){
@@ -553,16 +716,16 @@ function tvWireGrid(editPage, layout){
     var html='<div class="card">';
     if (sel){
       html+='<div class="row"><div class="grow"><div class="title">'+esc(G.labelFor(sel.widget))+'</div>'+
-        '<div class="meta">col '+sel.col+', row '+sel.row+' · '+sel.w+' × '+sel.h+' cells</div></div></div>'+
+        '<div class="meta">col '+sel.col+', row '+sel.row+' - '+sel.w+' x '+sel.h+' cells</div></div></div>'+
         '<div class="chips">'+
-        '<button class="btn btn-soft btn-sm" data-act="w-"'+(sel.w<=1?' disabled':'')+'>W −</button>'+
+        '<button class="btn btn-soft btn-sm" data-act="w-"'+(sel.w<=1?' disabled':'')+'>W -</button>'+
         '<button class="btn btn-soft btn-sm" data-act="w+"'+(sel.col+sel.w>=G.COLS?' disabled':'')+'>W +</button>'+
-        '<button class="btn btn-soft btn-sm" data-act="h-"'+(sel.h<=1?' disabled':'')+'>H −</button>'+
+        '<button class="btn btn-soft btn-sm" data-act="h-"'+(sel.h<=1?' disabled':'')+'>H -</button>'+
         '<button class="btn btn-soft btn-sm" data-act="h+"'+(sel.row+sel.h>=G.ROWS?' disabled':'')+'>H +</button>'+
         '<button class="btn btn-soft btn-sm" data-act="front">Bring to front</button>'+
         '<button class="btn btn-soft btn-sm" data-act="remove">Remove</button></div>';
     } else {
-      html+='<div class="meta">Tap a card to select it, drag a card to move it, or drag its ◢ corner to resize. Everything snaps to the 10 × 7 grid. Overlap is OK — the card you move goes to the front.</div>';
+      html+='<div class="meta">Tap a card to select it, drag a card to move it, or drag its corner to resize. Everything snaps to the 10 x 7 grid. Overlap is OK - the card you move goes to the front.</div>';
     }
     html+='<div class="chips">'+G.CATALOG.map(function(c){
       var has=layout.some(function(e){return e.widget===c.id;});
@@ -655,6 +818,35 @@ function tvWireGrid(editPage, layout){
   });
 }
 
+function resizeImageFile(file, maxW, maxH, quality){
+  return new Promise(function(resolve, reject){
+    var reader = new FileReader();
+    reader.onerror = function(){ reject(new Error('Could not read the photo')); };
+    reader.onload = function(){
+      var img = new Image();
+      img.onerror = function(){ reject(new Error('Could not load the photo')); };
+      img.onload = function(){
+        var w = img.width || 1, h = img.height || 1;
+        var scale = Math.min(1, maxW / w, maxH / h);
+        var cw = Math.max(1, Math.round(w * scale));
+        var ch = Math.max(1, Math.round(h * scale));
+        var canvas = document.createElement('canvas');
+        canvas.width = cw; canvas.height = ch;
+        var ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0,0,cw,ch);
+        ctx.drawImage(img, 0, 0, cw, ch);
+        canvas.toBlob(function(blob){
+          if(!blob){ reject(new Error('Could not prepare the photo')); return; }
+          resolve(blob);
+        }, 'image/jpeg', quality || 0.84);
+      };
+      img.src = String(reader.result || '');
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
 function viewTv(){
   var G=window.FamilyHubGrid;
   var pages=state.hub.pages;
@@ -669,7 +861,7 @@ function viewTv(){
   var gridHtml=layout.map(function(e,i){
     return '<div class="tvgcard'+(tvSelected===e.widget?' sel':'')+'" data-widget="'+esc(e.widget)+'" data-idx="'+i+'" style="'+tvCardStyle(e,i)+'">'+
       '<div class="tvgname">'+esc(G?G.labelFor(e.widget):e.widget)+'</div>'+
-      '<div class="tvgsize">'+e.w+'×'+e.h+'</div>'+
+      '<div class="tvgsize">'+e.w+'x'+e.h+'</div>'+
       '<div class="tvgresize" aria-label="Resize"></div></div>';
   }).join('');
   var ss=state.hub.slideshow||{enabled:true,secondsPerPhoto:8,photos:[]};
@@ -677,39 +869,46 @@ function viewTv(){
   var nd=state.hub.nightDim||{enabled:true,start:'9:00 PM',end:'7:00 AM'};
   app.innerHTML='<h1>TV Hub</h1><p class="sub">Control what the Roku family hub shows. Changes sync through Firebase; '+
    'in demo they save on this device.</p>'+
-   '<h2>TV layout — 10 × 7 grid</h2>'+
+   '<h2>TV layout - 10 x 7 grid</h2>'+
    '<div class="tvgrid" id="tvgrid">'+gridHtml+'</div>'+
-   '<div class="tvglegend">Editing <b>'+esc(editPage?editPage.name:'')+'</b>'+(onTv?' (on TV)':' — press Show now to put it on TV')+
-   '. Drag to move, ◢ corner to resize; snaps to the grid.</div>'+
+   '<div class="tvglegend">Editing <b>'+esc(editPage?editPage.name:'')+'</b>'+(onTv?' (on TV)':' - press Show now to put it on TV')+
+   '. Drag to move, corner to resize; snaps to the grid.</div>'+
    '<div id="tvtools"></div>'+
-   '<h2>Pages</h2>'+state.hub.pages.map(function(p){
+   '<h2>Pages</h2>'+state.hub.pages.map(function(p, idx){
+     var isMain = p.id==='main';
      return '<div class="card"><div class="row"><div class="grow"><div class="title">'+esc(p.name)+'</div>'+
-     '<div class="meta">'+esc(p.type)+' · '+(G?G.widgetsOf(G.layoutForPage(p)).join(', '):p.widgets.join(', '))+'</div></div>'+
+     '<div class="meta">'+esc(p.type)+' - '+(G?G.widgetsOf(G.layoutForPage(p)).join(', '):(p.widgets||[]).join(', '))+'</div></div>'+
      (p.id===state.hub.currentPageId?'<span class="pill">ON TV</span>':
-       '<button class="btn btn-accent btn-sm" data-show="'+p.id+'">Show now</button>')+
-     (p.type!=='slideshow' && editPage && p.id!==editPage.id ?
-       ' <button class="btn btn-soft btn-sm" data-edit-page="'+p.id+'">Edit</button>':'')+
+       '<button class="btn btn-accent btn-sm" data-show="'+esc(p.id)+'">Show now</button>')+
+     '</div>'+
+     '<div class="chips">'+
+     (p.type!=='slideshow' && editPage && p.id!==editPage.id ? '<button class="btn btn-soft btn-sm" data-edit-page="'+esc(p.id)+'">Edit</button>':'')+
+     '<button class="btn btn-soft btn-sm" data-page-up="'+esc(p.id)+'"'+(idx===0?' disabled':'')+'>Up</button>'+
+     '<button class="btn btn-soft btn-sm" data-page-down="'+esc(p.id)+'"'+(idx===state.hub.pages.length-1?' disabled':'')+'>Down</button>'+
+     (!isMain?'<button class="btn btn-soft btn-sm" data-page-del="'+esc(p.id)+'">Delete</button>':'<span class="pill">Main protected</span>')+
      '</div></div>';
    }).join('')+
    '<div class="card"><label>New page name</label><input id="np-name" placeholder="Projects">'+
    '<button class="btn btn-soft" id="np-add">+ Add page</button></div>'+
    '<h2>Slideshow & night dim</h2><div class="card">'+
    '<div class="row"><div class="grow"><div class="title">Photo slideshow</div><div class="meta">'+
-   (ss.secondsPerPhoto||8)+' seconds per photo · '+photos.length+' photo'+(photos.length===1?'':'s')+'</div></div>'+
+   (ss.secondsPerPhoto||8)+' seconds per photo - '+photos.length+' photo'+(photos.length===1?'':'s')+'</div></div>'+
    '<button class="btn btn-soft btn-sm" id="ss-toggle">'+(ss.enabled?'On':'Off')+'</button></div>'+
    '<label>Seconds per photo</label><input id="ss-secs" type="number" min="2" max="3600" value="'+(ss.secondsPerPhoto||8)+'">'+
    photos.map(function(u,i){ return '<div class="row" style="margin-top:8px"><div class="grow meta" style="word-break:break-all">'+esc(u)+'</div>'+
      '<button class="btn btn-soft btn-sm" data-photo-del="'+i+'">Remove</button></div>'; }).join('')+
-   '<label>Add photo URL (https://…/photo.jpg)</label><input id="ss-photo" placeholder="https://…/photo.jpg">'+
-   '<button class="btn btn-soft" id="ss-photo-add">Add photo</button>'+
+   '<label>Add photo URL (https://...)</label><input id="ss-photo" placeholder="https://.../photo.jpg">'+
+   '<div class="chips"><button class="btn btn-soft" id="ss-photo-add">Add URL</button>'+
+   '<label class="btn btn-soft" style="margin:0;cursor:pointer">Upload photo<input id="ss-photo-file" type="file" accept="image/*" style="display:none"></label></div>'+
+   '<div class="meta">Photo uploads are compressed on-device before upload. In live mode uploads use the media worker; in demo mode the photo stays on this device.</div>'+
    '<div class="row" style="margin-top:14px"><div class="grow"><div class="title">Night dim</div><div class="meta">'+
-   esc(nd.start)+' – '+esc(nd.end)+'</div></div>'+
+   esc(nd.start)+' - '+esc(nd.end)+'</div></div>'+
    '<button class="btn btn-soft btn-sm" id="nd-toggle">'+(nd.enabled?'On':'Off')+'</button></div>'+
    '<div class="grid2"><div><label>Dim starts</label><input id="nd-start" type="time" value="'+labelToTime(nd.start)+'"></div>'+
    '<div><label>Dim ends</label><input id="nd-end" type="time" value="'+labelToTime(nd.end)+'"></div></div>'+
    '<button class="btn btn-accent" id="send-tv" style="margin-top:14px">Send to TV</button></div>'+
    '<h2>Shopping list (shows on TV)</h2><div class="card">'+
-   state.hub.shopping.map(function(s,i){return '<div class="row"><div class="grow title">'+esc(s)+'</div>'+
+   (state.hub.shopping||[]).map(function(s,i){return '<div class="row"><div class="grow title">'+esc(s)+'</div>'+
      '<button class="btn btn-soft btn-sm" data-shop-del="'+i+'">Done</button></div>';}).join('')+
    '<label>Add item</label><input id="shop-add" placeholder="Bread">'+
    '<button class="btn btn-soft" id="shop-btn">Add</button></div>';
@@ -718,6 +917,21 @@ function viewTv(){
     updateHub(function(h){ h.currentPageId=b.dataset.show; },'Showing on TV'); }; });
   app.querySelectorAll('[data-edit-page]').forEach(function(b){ b.onclick=function(){
     tvEditPage=b.dataset.editPage; tvSelected=null; render(); }; });
+  app.querySelectorAll('[data-page-up]').forEach(function(b){ b.onclick=function(){
+    var id=b.dataset.pageUp;
+    if(live){ var hub=JSON.parse(JSON.stringify(state.hub)); var r=FH.moveHubPage(hub,id,-1); if(!r.ok){toast(r.error);return;} FB.saveHub(hub).then(function(){toast('Page moved');}).catch(liveFail); return; }
+    var r=FH.moveHubPage(state.hub,id,-1); if(!r.ok){toast(r.error);return;} save(); }; });
+  app.querySelectorAll('[data-page-down]').forEach(function(b){ b.onclick=function(){
+    var id=b.dataset.pageDown;
+    if(live){ var hub=JSON.parse(JSON.stringify(state.hub)); var r=FH.moveHubPage(hub,id,1); if(!r.ok){toast(r.error);return;} FB.saveHub(hub).then(function(){toast('Page moved');}).catch(liveFail); return; }
+    var r=FH.moveHubPage(state.hub,id,1); if(!r.ok){toast(r.error);return;} save(); }; });
+  app.querySelectorAll('[data-page-del]').forEach(function(b){ b.onclick=function(){
+    var id=b.dataset.pageDel; var p=state.hub.pages.find(function(x){return x.id===id;});
+    if(!p) return; if(p.id==='main'){ toast('Main hub cannot be deleted'); return; }
+    if(!confirm('Delete page "'+p.name+'"?')) return;
+    if(tvEditPage===id) tvEditPage=null;
+    if(live){ var hub=JSON.parse(JSON.stringify(state.hub)); var r=FH.deleteHubPage(hub,id); if(!r.ok){toast(r.error);return;} FB.saveHub(hub).then(function(){toast('Page deleted');}).catch(liveFail); return; }
+    var r=FH.deleteHubPage(state.hub,id); if(!r.ok){toast(r.error);return;} save(); }; });
   document.getElementById('np-add').onclick=function(){
     var n=document.getElementById('np-name').value.trim(); if(!n){toast('Name the page');return;}
     var ids=['calendar','chores'], lay=G?G.packLayout(ids):[];
@@ -730,11 +944,33 @@ function viewTv(){
     updateHub(function(h){ if(!h.nightDim) h.nightDim={enabled:true,start:'9:00 PM',end:'7:00 AM'}; h.nightDim.enabled=!h.nightDim.enabled; }); };
   document.getElementById('ss-photo-add').onclick=function(){
     var url=document.getElementById('ss-photo').value.trim();
-    if(!/^https?:\/\/\S+$/i.test(url)){ toast('Use an http(s) photo URL'); return; }
+    if(!/^https?:\/\//i.test(url)){ toast('Use an http(s) photo URL'); return; }
     if(photos.length>=60){ toast('Photo list is full (60 max)'); return; }
     updateHub(function(h){ if(!h.slideshow) h.slideshow={enabled:true,secondsPerPhoto:8,photos:[]};
       if(!Array.isArray(h.slideshow.photos)) h.slideshow.photos=[];
       h.slideshow.photos.push(url); },'Photo added to slideshow'); };
+  var photoFile=document.getElementById('ss-photo-file');
+  if(photoFile) photoFile.onchange=function(e){
+    var f=e.target.files && e.target.files[0]; if(!f) return;
+    if(photos.length>=60){ toast('Photo list is full (60 max)'); e.target.value=''; return; }
+    toast('Preparing photo...');
+    resizeImageFile(f, 1600, 1600, 0.84).then(function(blob){
+      if(live){
+        if(!FB || !FB.uploadMedia){ throw new Error('Photo upload is not available yet.'); }
+        return FB.uploadMedia(blob, 'photos').then(function(url){
+          updateHub(function(h){ if(!h.slideshow) h.slideshow={enabled:true,secondsPerPhoto:8,photos:[]};
+            if(!Array.isArray(h.slideshow.photos)) h.slideshow.photos=[]; h.slideshow.photos.push(url); }, 'Photo uploaded');
+        });
+      }
+      // Demo mode: store a data URL locally.
+      return new Promise(function(resolve, reject){
+        var r=new FileReader(); r.onerror=function(){ reject(new Error('Could not read photo')); };
+        r.onload=function(){ updateHub(function(h){ if(!h.slideshow) h.slideshow={enabled:true,secondsPerPhoto:8,photos:[]};
+          if(!Array.isArray(h.slideshow.photos)) h.slideshow.photos=[]; h.slideshow.photos.push(String(r.result||'')); }, 'Photo added'); resolve(); };
+        r.readAsDataURL(blob);
+      });
+    }).catch(function(err){ liveFail(err); }).finally(function(){ e.target.value=''; });
+  };
   app.querySelectorAll('[data-photo-del]').forEach(function(b){ b.onclick=function(){
     var i=Number(b.dataset.photoDel);
     updateHub(function(h){ if(h.slideshow&&Array.isArray(h.slideshow.photos)) h.slideshow.photos.splice(i,1); },'Photo removed'); }; });
@@ -775,8 +1011,8 @@ function notifyCard(){
       }).join('')+'</select></div>';
   }).join('');
   var statusTxt = native
-    ? (st.hasToken ? 'This phone is registered for pushes.' : (st.started ? 'Waiting for the push token…' : 'Allow notifications on this phone to receive pushes.'))
-    : 'Not in the phone app — pushes open in the installed Family Hub / Chore Stars apps. Settings still save for all phones.';
+    ? (st.hasToken ? 'This phone is registered for pushes.' : (st.started ? 'Waiting for the push token...' : 'Allow notifications on this phone to receive pushes.'))
+    : 'Not in the phone app - pushes open in the installed Family Hub / Chore Stars apps. Settings still save for all phones.';
   return '<div class="card" id="notify-card"><div class="title">🔔 Push notifications</div>'+
     '<div class="meta">Stars only, never dollar values. Parents get chore/reward requests; Clara gets approvals and chore reminders. '+
     'Quiet hours hold instant pushes; daily digest sends at the digest time.</div>'+
@@ -834,7 +1070,7 @@ function wireNotifications(){
     FB.notify('test',{}).then(function(r){
       testBtn.disabled=false;
       if(r && r.ok){
-        toast(r.sent ? 'Test push sent to this phone 🔔' : 'Worker reached — no registered phone tokens for your role yet');
+        toast(r.sent ? 'Test push sent to this phone 🔔' : 'Worker reached - no registered phone tokens for your role yet');
       } else {
         toast((r && r.error) || 'Notifications worker is not set up yet');
       }
@@ -842,11 +1078,18 @@ function wireNotifications(){
   };
 }
 
+function setBgPreview(background, el){
+  var bgpv = el || document.getElementById('bg-preview');
+  if(!bgpv) return;
+  var css = FH.backgroundCss ? FH.backgroundCss(background, {}) : (background && background.value) || '';
+  bgpv.style.background = css;
+}
+
 function viewFamily(){
   var t=state.theme;
   var sug=FH.suggestPresetKey?FH.suggestPresetKey():null;
-  var signedIn = live ? '<div class="card"><div class="title">🔐 '+esc(myName())+'</div>'+
-    '<div class="meta">'+esc((liveUser&&liveUser.email)||'')+' · live sync · role: '+esc((liveMember&&liveMember.role)||'parent')+'</div>'+
+  var signedIn = live ? '<div class="card"><div class="title">🔑 '+esc(myName())+'</div>'+
+    '<div class="meta">'+esc((liveUser&&liveUser.email)||'')+' - live sync - role: '+esc((liveMember&&liveMember.role)||'parent')+'</div>'+
     '<button class="btn btn-soft" id="sign-out" style="margin-top:10px">Sign out</button></div>' : '';
   app.innerHTML='<h1>Family</h1><p class="sub">Two parents, both full control. Clara is the kid. TV is display-only.</p>'+
    signedIn+
@@ -855,9 +1098,9 @@ function viewFamily(){
    '<button class="btn btn-soft" id="check-updates" style="margin-top:10px">Check for updates</button></div>'+
    notifyCard()+
    state.members.map(function(m){
-     return '<div class="card"><div class="row"><div class="chip">'+m.avatar+'</div><div class="grow">'+
+     return '<div class="card"><div class="row"><div class="chip">'+esc(m.avatar)+'</div><div class="grow">'+
      '<div class="title">'+esc(m.name)+'</div><div class="meta">Role: '+esc(m.role)+'</div></div>'+
-     (!live && m.role==='parent'?'<button class="btn '+(me===m.id?'btn-accent':'btn-soft')+' btn-sm" data-me="'+m.id+'">'+
+     (!live && m.role==='parent'?'<button class="btn '+(me===m.id?'btn-accent':'btn-soft')+' btn-sm" data-me="'+esc(m.id)+'">'+
        (me===m.id?'You':'Switch (demo)')+'</button>':
        (live && me===m.id?'<span class="pill">You</span>':''))+'</div></div>';
    }).join('')+
@@ -878,22 +1121,20 @@ function viewFamily(){
    '<div id="bg-preview" class="bg-preview"></div>'+
    '<div class="meta">This is the current background. Press Apply everywhere to change it.</div></div>'+
    '<div class="card"><label>Custom background image URL</label>'+
-   '<input id="bg-url" placeholder="https://…/family-photo.jpg" value="'+
+   '<input id="bg-url" placeholder="https://.../family-photo.jpg" value="'+
      (t.background&&t.background.type==='image'?esc(t.background.value):'')+'">'+
-   '<label>…or pick a photo from this phone '+(live?'(demo only)':'(demo)')+'</label><input id="bg-file" type="file" accept="image/*">'+
-   '<label>Background softness (white overlay 0–80%)</label>'+
+   '<label>...or pick a photo from this phone</label><input id="bg-file" type="file" accept="image/*">'+
+   '<label>Background softness (white overlay 0-80%)</label>'+
    '<input id="bg-overlay" type="range" min="0" max="80" value="'+Math.round(((t.background||{}).overlay||0)*100)+'">'+
-   '<div class="grid2"><div><label>Accent color</label><input id="c-accent" type="color" value="'+t.accent+'"></div>'+
-   '<div><label>Text color</label><input id="c-ink" type="color" value="'+t.ink+'"></div>'+
-   '<div><label>Card color</label><input id="c-card" type="color" value="'+t.card+'"></div>'+
-   '<div><label>Icon chip color</label><input id="c-chip" type="color" value="'+t.chip+'"></div></div>'+
+   '<div class="grid2"><div><label>Accent color</label><input id="c-accent" type="color" value="'+esc(t.accent)+'"></div>'+
+   '<div><label>Text color</label><input id="c-ink" type="color" value="'+esc(t.ink)+'"></div>'+
+   '<div><label>Card color</label><input id="c-card" type="color" value="'+esc(t.card)+'"></div>'+
+   '<div><label>Icon chip color</label><input id="c-chip" type="color" value="'+esc(t.chip)+'"></div></div>'+
    '<button class="btn btn-accent" id="theme-apply">Apply everywhere</button> '+
-   (live?'':'<button class="btn btn-soft" id="theme-reset">Reset demo data</button>')+
-   '<div class="meta" style="margin-top:10px">Photo tip: Firebase free tier has no file storage, so host the '+
-   'background photo somewhere with a link (Firebase Hosting, Google Photos shared link may not hotlink) and paste the URL. '+
-   (live?'Phone-picked photos only work in demo; live mode uses the image URL.':'Phone-picked photos work in demo on this device.')+'</div></div>';
-  var bgpv=document.getElementById('bg-preview');
-  if(bgpv && t.background) bgpv.style.background=t.background.value;
+   (!live?'<button class="btn btn-soft" id="theme-reset">Reset demo data</button>':'')+
+   '<div class="meta" style="margin-top:10px">Photo tip: in live mode, pick a photo and it will be uploaded through the media worker (set MEDIA_WORKER_URL after deploying it). You can also paste any https image URL. '+
+   'In demo mode, picked photos stay on this device.</div></div>';
+  setBgPreview(t.background);
 
   if(live){
     var so=document.getElementById('sign-out'); if(so) so.onclick=signOutNow;
@@ -901,41 +1142,72 @@ function viewFamily(){
       FB.seedFamily().then(function(){ toast('Starter data loaded'); }).catch(liveFail);
     };
   } else {
-    app.querySelectorAll('[data-me]').forEach(function(b){ b.onclick=function(){me=b.dataset.me;toast('Now acting as '+FH.memberById(state,me).name);render();}; });
+    app.querySelectorAll('[data-me]').forEach(function(b){ b.onclick=function(){me=b.dataset.me;toast('Now acting as '+(FH.memberById(state,me)||{}).name);render();}; });
   }
+
+  var pendingBackground = null;
+  function currentPreviewBg(){
+    var url=document.getElementById('bg-url').value.trim();
+    var overlay=Number(document.getElementById('bg-overlay').value)/100;
+    var bg = pendingBackground ? { type: pendingBackground.type, value: pendingBackground.value, overlay: overlay }
+      : (url ? { type:'image', value:url, overlay:overlay } : Object.assign({}, (state.theme.background||{type:'gradient', value:state.theme.background?state.theme.background.value:('linear-gradient(160deg,'+state.theme.bg+','+state.theme.bg2+')')}), { overlay: overlay }));
+    return bg;
+  }
+  function refreshPreview(){ setBgPreview(currentPreviewBg()); }
+
   app.querySelectorAll('[data-preset]').forEach(function(el){ el.onclick=function(){
     var preset=JSON.parse(JSON.stringify(FH.THEME_PRESETS[el.dataset.preset]));
-    if(live){
-      FB.saveTheme(preset).then(function(){ toast('Theme applied everywhere ✨'); }).catch(liveFail);
-      return;
-    }
-    if(!FH.canEditTheme(state,me)){toast('Only a parent can change theme');return;}
-    state.theme=preset;
-    toast('Theme applied everywhere ✨'); save(); }; });
-  var pickedDataUrl='';
+    pendingBackground = preset.background || null;
+    document.getElementById('bg-url').value = (preset.background && preset.background.type==='image') ? preset.background.value : '';
+    document.getElementById('bg-overlay').value = Math.round(((preset.background||{}).overlay||0)*100);
+    document.getElementById('c-accent').value = preset.accent;
+    document.getElementById('c-ink').value = preset.ink;
+    document.getElementById('c-card').value = preset.card;
+    document.getElementById('c-chip').value = preset.chip;
+    refreshPreview();
+  }; });
+  document.getElementById('bg-url').oninput=function(){ pendingBackground=null; refreshPreview(); };
+  document.getElementById('bg-overlay').oninput=refreshPreview;
   document.getElementById('bg-file').onchange=function(e){
-    var f=e.target.files[0]; if(!f)return;
-    if(live){ toast('Live mode: host the photo and paste its URL instead'); e.target.value=''; return; }
-    var r=new FileReader(); r.onload=function(){pickedDataUrl=r.result;toast('Photo picked — tap Apply everywhere');};
-    r.readAsDataURL(f); };
+    var f=e.target.files && e.target.files[0]; if(!f)return;
+    toast('Preparing photo...');
+    resizeImageFile(f, 1600, 1600, 0.84).then(function(blob){
+      if(live){
+        if(!FB || !FB.uploadMedia){ throw new Error('Set MEDIA_WORKER_URL and deploy media-worker to upload photos in live mode.'); }
+        return FB.uploadMedia(blob, 'backgrounds').then(function(url){
+          pendingBackground = { type:'image', value:url, overlay:Number(document.getElementById('bg-overlay').value)/100 };
+          document.getElementById('bg-url').value = url;
+          refreshPreview();
+          toast('Photo uploaded - tap Apply everywhere');
+        });
+      }
+      return new Promise(function(resolve, reject){
+        var r=new FileReader(); r.onerror=function(){ reject(new Error('Could not read photo')); };
+        r.onload=function(){ pendingBackground={ type:'image', value:String(r.result||''), overlay:Number(document.getElementById('bg-overlay').value)/100 }; refreshPreview(); toast('Photo picked - tap Apply everywhere'); resolve(); };
+        r.readAsDataURL(blob);
+      });
+    }).catch(function(err){ liveFail(err); }).finally(function(){ e.target.value=''; });
+  };
+
   document.getElementById('theme-apply').onclick=function(){
     if(!live && !FH.canEditTheme(state,me)){toast('Only a parent can change theme');return;}
     var url=document.getElementById('bg-url').value.trim();
     var theme=JSON.parse(JSON.stringify(state.theme));
     if(!theme.background) theme.background={type:'gradient',value:'linear-gradient(160deg,'+theme.bg+','+theme.bg2+')',overlay:0};
-    if(pickedDataUrl) theme.background={type:'image',value:pickedDataUrl,overlay:0};
+    if(pendingBackground && pendingBackground.type==='image') theme.background={type:'image', value:pendingBackground.value, overlay:0};
     else if(url) theme.background={type:'image',value:url,overlay:0};
+    else if(pendingBackground && pendingBackground.type==='gradient') theme.background={type:'gradient', value:pendingBackground.value, overlay:0};
     theme.background.overlay=Number(document.getElementById('bg-overlay').value)/100;
     theme.accent=document.getElementById('c-accent').value;
     theme.ink=document.getElementById('c-ink').value;
     theme.card=document.getElementById('c-card').value;
     theme.chip=document.getElementById('c-chip').value;
     if(live){
-      FB.saveTheme(theme).then(function(){ toast('Theme applied everywhere ✨'); }).catch(liveFail);
+      FB.saveTheme(theme).then(function(){ toast('Theme applied everywhere ✓'); }).catch(liveFail);
       return;
     }
     state.theme=theme;
-    toast('Theme applied everywhere ✨'); save(); };
+    toast('Theme applied everywhere ✓'); save(); };
   wireNotifications();
   var resetBtn=document.getElementById('theme-reset');
   if(resetBtn) resetBtn.onclick=function(){ state=FH.resetDemo(); FH.saveState(state); toast('Demo reset'); render(); };
@@ -946,14 +1218,186 @@ function viewFamily(){
     checkBtn.disabled=true;
     U.checkNow().then(function(r){
       checkBtn.disabled=false;
-      if(r.status==='update') toast('Update available — tap Update now');
+      if(r.status==='update') toast('Update available - tap Update now');
       else if(r.status==='current') toast('App is up to date'+(r.versionName?' (v'+r.versionName+')':''));
       else toast('Web changes update automatically');
     }).catch(function(){
       checkBtn.disabled=false;
-      toast('Could not check for updates — check your connection');
+      toast('Could not check for updates - check your connection');
     });
   };
+}
+
+function closeModal(){ modal=null; var m=document.getElementById('modal-root'); if(m) m.innerHTML=''; }
+function openModal(html){
+  var root=document.getElementById('modal-root');
+  if(!root){ root=document.createElement('div'); root.id='modal-root'; document.body.appendChild(root); }
+  root.innerHTML = '<div class="modal-backdrop" id="modal-backdrop"><div class="modal" role="dialog">'+html+'</div></div>';
+  var back=document.getElementById('modal-backdrop');
+  back.onclick=function(e){ if(e.target===back) closeModal(); };
+}
+
+function renderModal(){
+  var root=document.getElementById('modal-root');
+  if(!modal){ if(root) root.innerHTML=''; return; }
+  if(modal.kind==='timer') return renderTimerModal();
+  if(modal.kind==='chore') return renderChoreModal();
+  if(modal.kind==='reward') return renderRewardModal();
+  if(modal.kind==='shopping') return renderShoppingModal();
+  if(root) root.innerHTML='';
+}
+
+function toLocalInputValue(iso){
+  var d = iso ? new Date(iso) : new Date(Date.now()+86400000);
+  if(!isFinite(d.getTime())) d = new Date(Date.now()+86400000);
+  var pad=function(n){ return (n<10?'0':'')+n; };
+  return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())+'T'+pad(d.getHours())+':'+pad(d.getMinutes());
+}
+function fromLocalInputValue(v){
+  var d = new Date(v);
+  if(!isFinite(d.getTime())) return null;
+  return d.toISOString();
+}
+
+function renderTimerModal(){
+  var t = (state.timers||[]).find(function(x){ return x.id===modal.id; }) || null;
+  var icon = t ? t.icon : '⏳';
+  openModal('<div class="row"><h2 class="grow">'+(t?'Edit countdown':'New countdown')+'</h2><button class="modal-close" id="modal-x">×</button></div>'+
+    '<label>Title</label><input id="tm-title" maxlength="60" placeholder="Birthday, trip, school event..." value="'+esc(t?t.title:'')+'">'+
+    '<label>Icon</label>'+iconPickerHtml(FH.TIMER_ICONS, icon, 'tm-icons')+
+    '<label>Date and time</label><input id="tm-when" type="datetime-local" value="'+esc(toLocalInputValue(t&&t.targetAt))+'">'+
+    '<div class="chips"><button class="btn btn-accent" id="tm-save">'+(t?'Save':'Add countdown')+'</button>'+
+    (t?'<button class="btn btn-soft" id="tm-del">Delete</button>':'')+
+    '<button class="btn btn-soft" id="tm-cancel">Cancel</button></div>');
+  wireIconPicker('tm-icons', function(v){ icon=v; });
+  document.getElementById('modal-x').onclick=closeModal;
+  document.getElementById('tm-cancel').onclick=closeModal;
+  document.getElementById('tm-save').onclick=function(){
+    var title=document.getElementById('tm-title').value;
+    var when=fromLocalInputValue(document.getElementById('tm-when').value);
+    if(!String(title||'').trim()){ toast('Name the countdown'); return; }
+    if(!when){ toast('Pick a valid date and time'); return; }
+    var next = (state.timers||[]).slice();
+    if(t){
+      var r=FH.updateTimer({timers:next}, t.id, {title:title, icon:icon, targetAt:when}, Date.now());
+      if(!r.ok){ toast(r.error); return; }
+    } else {
+      var ar=FH.addTimer({timers:next}, {title:title, icon:icon, targetAt:when}, Date.now());
+      if(!ar.ok){ toast(ar.error); return; }
+    }
+    closeModal();
+    saveTimersList(next, t?'Countdown saved':'Countdown added');
+  };
+  var del=document.getElementById('tm-del');
+  if(del) del.onclick=function(){
+    if(!confirm('Delete this countdown?')) return;
+    var next=(state.timers||[]).slice();
+    FH.deleteTimer({timers:next}, t.id);
+    closeModal();
+    saveTimersList(next,'Countdown deleted');
+  };
+}
+
+function renderChoreModal(){
+  var c = (state.chores||[]).find(function(x){ return x.id===modal.id; }) || null;
+  var icon = c ? (c.icon||'🧹') : '🧹';
+  openModal('<div class="row"><h2 class="grow">'+(c?'Edit chore':'New chore')+'</h2><button class="modal-close" id="modal-x">×</button></div>'+
+    '<label>Chore name</label><input id="ch-title" maxlength="80" placeholder="Feed the cat" value="'+esc(c?c.title:'')+'">'+
+    '<label>Icon</label>'+iconPickerHtml(FH.CHORE_ICONS, icon, 'ch-icons')+
+    '<div class="grid2"><div><label>Stars (up to)</label><input id="ch-stars" type="number" min="1" max="20" value="'+(c?c.stars:3)+'"></div>'+
+    '<div><label>Due by</label><input id="ch-due" value="'+esc(c?c.dueTime:'7:00 PM')+'"></div></div>'+
+    '<label>Schedule</label><input id="ch-sched" value="'+esc(c?c.schedule:'Every day')+'">'+
+    '<div class="chips"><button class="btn btn-accent" id="ch-save">'+(c?'Save chore':'Add chore')+'</button>'+
+    (c?'<button class="btn btn-soft" id="ch-del">Delete</button>':'')+
+    '<button class="btn btn-soft" id="ch-cancel">Cancel</button></div>');
+  wireIconPicker('ch-icons', function(v){ icon=v; });
+  document.getElementById('modal-x').onclick=closeModal;
+  document.getElementById('ch-cancel').onclick=closeModal;
+  document.getElementById('ch-save').onclick=function(){
+    var title=document.getElementById('ch-title').value.trim();
+    if(!title){ toast('Name the chore first'); return; }
+    var stars=Math.max(1, Math.min(20, Math.round(Number(document.getElementById('ch-stars').value)||1)));
+    var due=document.getElementById('ch-due').value.trim() || '7:00 PM';
+    var sched=document.getElementById('ch-sched').value.trim() || 'Every day';
+    var chore = c ? Object.assign({}, c) : { id:'chore-'+Date.now(), assignee:'clara', active:true, days:[0,1,2,3,4,5,6], addedBy:myName() };
+    chore.title=title; chore.icon=icon; chore.stars=stars; chore.dueTime=due; chore.schedule=sched;
+    if(!c) chore.addedBy=myName();
+    closeModal();
+    if(live){ FB.saveChore(chore).then(function(){ toast(c?'Chore saved':'Chore added'); }).catch(liveFail); return; }
+    if(c){ var idx=state.chores.findIndex(function(x){return x.id===c.id;}); if(idx>=0) state.chores[idx]=chore; }
+    else state.chores.push(chore);
+    toast(c?'Chore saved':'Chore added'); save();
+  };
+  var del=document.getElementById('ch-del');
+  if(del) del.onclick=function(){
+    if(!confirm('Delete this chore?')) return;
+    closeModal();
+    if(live){ FB.deleteChore(c.id).catch(liveFail); return; }
+    state.chores=state.chores.filter(function(x){return x.id!==c.id;}); save();
+  };
+}
+
+function renderRewardModal(){
+  var r = (state.rewards||[]).find(function(x){ return x.id===modal.id; }) || null;
+  var icon = r ? (r.icon||'🎁') : '🎁';
+  openModal('<div class="row"><h2 class="grow">'+(r?'Edit reward':'New reward')+'</h2><button class="modal-close" id="modal-x">×</button></div>'+
+    '<label>Name</label><input id="rw-title" maxlength="80" placeholder="Stay up 30 min late" value="'+esc(r?r.title:'')+'">'+
+    '<label>Icon</label>'+iconPickerHtml(FH.REWARD_ICONS, icon, 'rw-icons')+
+    '<label>Stars</label><input id="rw-stars" type="number" min="1" max="9999" value="'+(r?r.stars:10)+'">'+
+    '<div class="meta" id="rw-value"></div>'+
+    '<div class="chips"><button class="btn btn-accent" id="rw-save">'+(r?'Save reward':'Add reward')+'</button>'+
+    (r?'<button class="btn btn-soft" id="rw-del">Delete</button>':'')+
+    '<button class="btn btn-soft" id="rw-cancel">Cancel</button></div>');
+  wireIconPicker('rw-icons', function(v){ icon=v; });
+  var starsIn=document.getElementById('rw-stars'), val=document.getElementById('rw-value');
+  function upd(){ val.textContent='Parent-only value: about $'+FH.starValueDollars(Number(starsIn.value)||0); }
+  starsIn.oninput=upd; upd();
+  document.getElementById('modal-x').onclick=closeModal;
+  document.getElementById('rw-cancel').onclick=closeModal;
+  document.getElementById('rw-save').onclick=function(){
+    var title=document.getElementById('rw-title').value.trim();
+    if(!title){ toast('Name it first'); return; }
+    var stars=Math.max(1, Math.round(Number(starsIn.value)||1));
+    var reward = r ? Object.assign({}, r) : { id:'reward-'+Date.now(), kind:'reward', active:true };
+    reward.title=title; reward.icon=icon; reward.stars=stars; reward.kind='reward'; reward.active=true;
+    closeModal();
+    if(live){ FB.saveReward(reward).then(function(){ toast(r?'Reward saved':'Reward added'); }).catch(liveFail); return; }
+    if(r){ var idx=state.rewards.findIndex(function(x){return x.id===r.id;}); if(idx>=0) state.rewards[idx]=reward; }
+    else state.rewards.push(reward);
+    toast(r?'Reward saved':'Reward added'); save();
+  };
+  var del=document.getElementById('rw-del');
+  if(del) del.onclick=function(){
+    if(!confirm('Delete this reward?')) return;
+    closeModal();
+    if(live){ FB.deleteReward(r.id).catch(liveFail); return; }
+    state.rewards=state.rewards.filter(function(x){return x.id!==r.id;}); save();
+  };
+}
+
+function renderShoppingModal(){
+  var items = (state.hub && state.hub.shopping) || [];
+  openModal('<div class="row"><h2 class="grow">Shopping list</h2><button class="modal-close" id="modal-x">×</button></div>'+
+    '<div class="meta">This list also shows on the TV shopping widget.</div>'+
+    '<div id="shop-modal-list">'+items.map(function(s,i){
+      return '<div class="row" style="margin:8px 0"><div class="grow title">'+esc(s)+'</div>'+
+      '<button class="btn btn-soft btn-sm" data-shopm-del="'+i+'">Done</button></div>';
+    }).join('')+(items.length?'':'<div class="empty-note">Nothing on the list.</div>')+'</div>'+
+    '<label>Add item</label><input id="shopm-add" placeholder="Bread">'+
+    '<div class="chips"><button class="btn btn-accent" id="shopm-btn">Add</button><button class="btn btn-soft" id="shopm-close">Close</button></div>');
+  document.getElementById('modal-x').onclick=closeModal;
+  document.getElementById('shopm-close').onclick=closeModal;
+  document.getElementById('shopm-btn').onclick=function(){
+    var v=document.getElementById('shopm-add').value.trim(); if(!v) return;
+    updateHub(function(h){ if(!Array.isArray(h.shopping)) h.shopping=[]; h.shopping.push(v); });
+    modal={kind:'shopping'}; renderModal();
+  };
+  document.getElementById('shopm-add').onkeydown=function(e){ if(e.key==='Enter') document.getElementById('shopm-btn').click(); };
+  document.querySelectorAll('[data-shopm-del]').forEach(function(b){ b.onclick=function(){
+    var i=Number(b.dataset.shopmDel);
+    updateHub(function(h){ if(Array.isArray(h.shopping)) h.shopping.splice(i,1); });
+    modal={kind:'shopping'}; renderModal();
+  }; });
 }
 
 function monsterBase(){

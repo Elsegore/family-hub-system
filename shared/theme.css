@@ -1,4 +1,4 @@
-/* Shared look for parent + Clara apps. Colors come from CSS variables,
+﻿/* Shared look for parent + Clara apps. Colors come from CSS variables,
    which shared/core.js applyTheme() sets from the family theme.
    Change theme in parent app -> variables change -> everywhere updates. */
 :root{
@@ -73,7 +73,7 @@ input[type=color]{height:52px;padding:4px}
 .tvgresize{position:absolute;right:0;bottom:0;width:22px;height:22px;cursor:nwse-resize;
   display:flex;align-items:flex-end;justify-content:flex-end;padding:2px 3px;color:var(--muted);font-size:12px;line-height:1;
   touch-action:none;-webkit-tap-highlight-color:transparent}
-.tvgresize::after{content:"◢";pointer-events:none}
+.tvgresize::after{content:"↘";pointer-events:none}
 .tvglegend{color:var(--muted);font-size:13px;margin-top:6px}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .chips .btn:disabled{opacity:.45}
@@ -89,6 +89,32 @@ input[type=color]{height:52px;padding:4px}
 .update-banner .title{font-size:16px}
 .update-banner .meta{margin-top:4px}
 .update-banner .chips{margin-top:10px}
-/* Background preview box (Prompt 5) */
+/* Background preview box */
 .bg-preview{height:140px;border-radius:14px;margin:8px 0;background-size:cover;
   background-repeat:no-repeat;background-position:center}
+/* Modal */
+.modal-backdrop{position:fixed;inset:0;background:rgba(18,53,36,.35);z-index:20;display:flex;align-items:flex-end;justify-content:center;padding:16px}
+.modal{width:min(560px,100%);max-height:calc(100vh - 32px);overflow:auto;background:var(--card);color:var(--ink);border-radius:24px;box-shadow:0 16px 40px rgba(0,0,0,.22);padding:18px}
+.modal h2{margin:4px 0 10px}
+.modal-close{border:0;background:none;font-size:24px;cursor:pointer;color:var(--muted);padding:4px 8px}
+.icon-pick{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 12px}
+.icon-pick button{width:44px;height:44px;border-radius:14px;border:2px solid #d8e4da;background:var(--card);font-size:22px;cursor:pointer}
+.icon-pick button.sel{border-color:var(--accent);background:var(--chip)}
+.timer-card .num{font-size:28px}
+.timer-ico{font-size:28px;line-height:1}
+.calendar-switch{display:flex;gap:8px;margin:10px 0;flex-wrap:wrap}
+.calendar-switch .btn{padding:10px 16px}
+.month-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
+.month-head{font-size:12px;font-weight:800;color:var(--muted);text-align:center;padding:4px 0}
+.month-cell{background:var(--card);border-radius:14px;min-height:74px;padding:8px 6px;box-shadow:0 2px 8px rgba(20,60,35,.06);cursor:pointer;border:2px solid transparent}
+.month-cell.muted{opacity:.45}
+.month-cell.today{border-color:var(--accent)}
+.month-cell.sel{background:var(--chip)}
+.month-day{font-weight:800;font-size:14px}
+.month-dots{display:flex;gap:4px;flex-wrap:wrap;margin-top:6px}
+.month-dot{width:7px;height:7px;border-radius:50%;background:var(--accent)}
+.month-more{font-size:11px;color:var(--muted);font-weight:700}
+.week-list .card{margin:8px 0}
+.agenda-date{font-size:13px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);margin:18px 4px 0}
+.empty-note{color:var(--muted);padding:12px 0}
+.back-link{display:inline-flex;align-items:center;gap:6px;border:0;background:none;color:var(--accent);font-weight:800;font-size:15px;padding:0;margin:0 0 8px;cursor:pointer}

@@ -1,7 +1,8 @@
 /* Pure iCalendar (RFC 5545) reader + RRULE expander for calendar-worker.
    No network, no DOM, read-only. Expands recurring events into occurrences
-   that fall in the next N days (default 30, starting at the start of today)
-   and never touches Google Calendar.
+   that fall in the next N days (default 30, starting at the start of today),
+   or in an explicit YYYY-MM-DD `from`..`to` range (clamped around today for
+   month/week calendar grids), and never touches Google Calendar.
 
    Supported RRULE parts: FREQ (DAILY / WEEKLY / MONTHLY / YEARLY), INTERVAL,
    COUNT, UNTIL, BYDAY (incl. ordinals like 2TU / -1FR), BYMONTHDAY (incl.
@@ -30,6 +31,13 @@ function dateStr(y, m, d) { return y + '-' + pad2(m) + '-' + pad2(d); }
 function parseYmd(s) {
   const m = String(s || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
   return m ? { y: +m[1], m: +m[2], d: +m[3] } : null;
+}
+function validYmd(s) {
+  const p = parseYmd(s);
+  if (!p) return null;
+  const dt = new Date(Date.UTC(p.y, p.m - 1, p.d));
+  if (dt.getUTCFullYear() !== p.y || dt.getUTCMonth() !== p.m - 1 || dt.getUTCDate() !== p.d) return null;
+  return p;
 }
 function clamp(n, lo, hi) { return Math.max(lo, Math.min(hi, n)); }
 
@@ -613,8 +621,11 @@ function sortKey(occ, displayTz) {
 
 /* ---------- public entry point ---------- */
 
-/* parseIcs(icsText, { now, days, displayTz }) -> { events, timezone, windowDays }
-   `now` may be a Date or ms number; tests pass a fixed value. */
+/* parseIcs(icsText, { now, days, from, to, displayTz }) -> { events, timezone, windowDays }
+   `now` may be a Date or ms number; tests pass a fixed value.
+   `from`/`to` are optional YYYY-MM-DD dates (inclusive, display timezone),
+   clamped to 90 days before / 180 days after today so callers can show past
+   days in the current month without unbounded expansion. */
 export function parseIcs(text, opts = {}) {
   const rawLines = unfoldIcs(text).split('\n');
   let calendarTz = '';
@@ -643,14 +654,37 @@ export function parseIcs(text, opts = {}) {
   const displayTz = opts.displayTz && isValidTimeZone(opts.displayTz) ? opts.displayTz
     : (calendarTz && isValidTimeZone(calendarTz) ? calendarTz : 'UTC');
 
-  const windowStartMs = startOfDayMs(nowMs, displayTz);
-  const windowEndMs = nowMs + days * DAY_MS;
-  const wsP = tzParts(windowStartMs, displayTz);
-  const weP = tzParts(windowEndMs, displayTz);
+  const MAX_BACK_DAYS = 90;
+  const MAX_FWD_DAYS = 180;
+  const nowP = tzParts(nowMs, displayTz);
+  const todayDay = dayNum(nowP.year, nowP.month, nowP.day);
+  const fromP = validYmd(opts.from);
+  const toP = validYmd(opts.to);
+  let windowStartMs, windowEndMs, wsDay, weDay, windowDays = days;
+  if (fromP || toP) {
+    let fromDn = fromP ? dayNum(fromP.y, fromP.m, fromP.d) : todayDay;
+    let toDn = toP ? dayNum(toP.y, toP.m, toP.d) : (fromDn + days - 1);
+    fromDn = clamp(fromDn, todayDay - MAX_BACK_DAYS, todayDay + MAX_FWD_DAYS);
+    toDn = clamp(toDn, todayDay - MAX_BACK_DAYS, todayDay + MAX_FWD_DAYS);
+    if (toDn < fromDn) { const t = fromDn; fromDn = toDn; toDn = t; }
+    const f = ymdFromDayNum(fromDn);
+    const e = ymdFromDayNum(toDn + 1);
+    windowStartMs = zonedToUtcMs(f.y, f.m, f.d, 0, 0, 0, displayTz);
+    windowEndMs = zonedToUtcMs(e.y, e.m, e.d, 0, 0, 0, displayTz);
+    wsDay = fromDn;
+    weDay = toDn;
+    windowDays = toDn - fromDn + 1;
+  } else {
+    windowStartMs = startOfDayMs(nowMs, displayTz);
+    windowEndMs = nowMs + days * DAY_MS;
+    const wsP = tzParts(windowStartMs, displayTz);
+    const weP = tzParts(windowEndMs, displayTz);
+    wsDay = dayNum(wsP.year, wsP.month, wsP.day);
+    weDay = dayNum(weP.year, weP.month, weP.day);
+  }
   const ctx = {
     displayTz, windowStartMs, windowEndMs,
-    wsDay: dayNum(wsP.year, wsP.month, wsP.day),
-    weDay: dayNum(weP.year, weP.month, weP.day),
+    wsDay, weDay,
     skipKeys: null
   };
 
@@ -711,7 +745,7 @@ export function parseIcs(text, opts = {}) {
     };
   });
 
-  return { events: out, timezone: displayTz, windowDays: days };
+  return { events: out, timezone: displayTz, windowDays };
 }
 
 

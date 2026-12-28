@@ -15,6 +15,11 @@
     birthday:  { name:'Birthday', bg:'#fdeef6', bg2:'#e8f3fd', card:'#ffffff', ink:'#3d1454', muted:'#7d6b8a', accent:'#d9046c', chip:'#fde8f3', gold:'#ffb703', background:{type:'gradient', value:'linear-gradient(160deg,#fdeef6,#e3f0fd)', overlay:0} }
   };
 
+  /* Icon choices for the parent create/edit chore + reward popups. */
+  var CHORE_ICONS = ['🪥','🧽','🚿','🐱','🧸','🛏️','🧺','🍽️','🧹','🧼','🐶','🐟','📚','🎒','🧦','🪴','🗑️','♻️','🛒','🌱','🚰','🧴','🍎','🏃'];
+  var REWARD_ICONS = ['🎁','🎬','🍕','🎮','🎟️','🍦','🍿','🧁','🎢','🏊','🚲','🎨','🛍️','🌟','🍔','🎳','⛺','🎵','📱','🧩','🦄','🎂','🚗','🏕️'];
+  var TIMER_ICONS = ['⏳','🎄','🎂','🎉','🏖️','🎓','✈️','📅','⏰','🎃','💝','🏠'];
+
   /* Monster avatar profile: monster id, color id, equipped items by
      category (hats, clothes, face, props, pets, backdrops), owned item ids.
      Clara can only change monster/color/equipped (and only items she owns). */
@@ -215,6 +220,115 @@
     return out;
   }
 
+  /* ---- Countdown timers (Home + TV countdown widget).
+     Each timer: { id, title, icon, targetAt } where targetAt is an ISO UTC
+     instant. Shared via state/timers in Firestore; stars only, no dollars. ---- */
+  function defaultTimers(now) {
+    var base = now != null ? new Date(now) : new Date();
+    if (isNaN(base.getTime())) base = new Date();
+    var y = base.getFullYear();
+    var xmas = new Date(y, 11, 25, 0, 0, 0);
+    if (xmas.getTime() <= base.getTime()) xmas = new Date(y + 1, 11, 25, 0, 0, 0);
+    var ny = new Date(y + 1, 0, 1, 0, 0, 0);
+    return [
+      { id:'christmas', title:'Christmas', icon:'🎄', targetAt:xmas.toISOString() },
+      { id:'new-year', title:'New Year', icon:'🎉', targetAt:ny.toISOString() }
+    ];
+  }
+  function cleanTimerText(v, max) {
+    return String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, max || 60);
+  }
+  function timerTargetMs(t) {
+    if (t == null) return NaN;
+    if (typeof t === 'number') return t;
+    if (t instanceof Date) return t.getTime();
+    var raw = (typeof t === 'object') ? t.targetAt : t;
+    if (typeof raw === 'number') return raw;
+    return Date.parse(String(raw == null ? '' : raw));
+  }
+  function normalizeTimers(raw) {
+    var out = [], seen = {};
+    if (!Array.isArray(raw)) return out;
+    raw.forEach(function(t){
+      if (!t || typeof t !== 'object' || out.length >= 12) return;
+      var ms = timerTargetMs(t);
+      if (!isFinite(ms)) return;
+      var title = cleanTimerText(t.title, 60);
+      if (!title) return;
+      var id = String(t.id == null ? '' : t.id).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 60);
+      if (!id || seen[id]) {
+        var n = out.length + 1;
+        id = 'timer-' + n;
+        while (seen[id]) { n++; id = 'timer-' + n; }
+      }
+      seen[id] = true;
+      var icon = cleanTimerText(t.icon, 8) || '⏳';
+      out.push({ id:id, title:title, icon:icon, targetAt:new Date(ms).toISOString() });
+    });
+    return out;
+  }
+  function addTimer(state, timer) {
+    if (!state) return { ok:false, error:'State missing.' };
+    if (!state.timers || !Array.isArray(state.timers)) state.timers = [];
+    if (!timer || !cleanTimerText(timer.title, 60)) return { ok:false, error:'Name the countdown first.' };
+    var ms = timerTargetMs(timer);
+    if (!isFinite(ms)) return { ok:false, error:'Pick a valid date and time.' };
+    if (state.timers.length >= 12) return { ok:false, error:'Countdown list is full (12 max).' };
+    var id = String(timer.id || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 60);
+    if (!id || state.timers.some(function(x){ return x.id === id; })) {
+      id = 'timer-' + Date.now() + '-' + Math.floor(Math.random() * 1000);
+    }
+    var norm = normalizeTimers([{ id:id, title:timer.title, icon:timer.icon, targetAt:new Date(ms).toISOString() }]);
+    if (!norm.length) return { ok:false, error:'Could not save that countdown.' };
+    state.timers.push(norm[0]);
+    return { ok:true, timer:norm[0] };
+  }
+  function updateTimer(state, id, patch) {
+    if (!state || !Array.isArray(state.timers)) return { ok:false, error:'Timer not found.' };
+    var i = state.timers.findIndex(function(x){ return x.id === id; });
+    if (i < 0) return { ok:false, error:'Timer not found.' };
+    var merged = Object.assign({}, state.timers[i], patch || {});
+    if (!cleanTimerText(merged.title, 60)) return { ok:false, error:'Name the countdown first.' };
+    var ms = timerTargetMs(merged);
+    if (!isFinite(ms)) return { ok:false, error:'Pick a valid date and time.' };
+    var norm = normalizeTimers([{ id:state.timers[i].id, title:merged.title, icon:merged.icon, targetAt:new Date(ms).toISOString() }]);
+    if (!norm.length) return { ok:false, error:'Could not save that countdown.' };
+    state.timers[i] = norm[0];
+    return { ok:true, timer:norm[0] };
+  }
+  function deleteTimer(state, id) {
+    if (!state || !Array.isArray(state.timers)) return { ok:false, error:'Timer not found.' };
+    var before = state.timers.length;
+    state.timers = state.timers.filter(function(x){ return x.id !== id; });
+    return state.timers.length < before ? { ok:true } : { ok:false, error:'Timer not found.' };
+  }
+  function timerRemaining(targetAt, nowMs) {
+    var ms = typeof targetAt === 'number' ? targetAt : Date.parse(String(targetAt || ''));
+    var now = nowMs == null ? Date.now()
+      : (nowMs instanceof Date ? nowMs.getTime() : Number(nowMs));
+    if (!isFinite(ms) || !isFinite(now)) {
+      return { past:true, totalMs:0, days:0, hours:0, minutes:0, seconds:0 };
+    }
+    var diff = ms - now;
+    if (diff <= 0) return { past:true, totalMs:0, days:0, hours:0, minutes:0, seconds:0 };
+    var totalSec = Math.floor(diff / 1000);
+    return {
+      past:false, totalMs:diff,
+      days:Math.floor(totalSec / 86400),
+      hours:Math.floor((totalSec % 86400) / 3600),
+      minutes:Math.floor((totalSec % 3600) / 60),
+      seconds:totalSec % 60
+    };
+  }
+  function formatTimer(targetAt, nowMs) {
+    var r = timerRemaining(targetAt, nowMs);
+    if (r.past) return 'Time\'s up!';
+    if (r.days > 0) return r.days + 'd ' + r.hours + 'h ' + r.minutes + 'm';
+    if (r.hours > 0) return r.hours + 'h ' + r.minutes + 'm';
+    if (r.minutes > 0) return r.minutes + 'm ' + r.seconds + 's';
+    return r.seconds + 's';
+  }
+
   function seedState() {
     return {
       version: 1,
@@ -228,6 +342,7 @@
       clara: { stars: 37, streakDays: 5, avatar: defaultAvatar() },
       shop: { priceOverrides: {}, hidden: [] },
       notifications: defaultNotificationSettings(),
+      timers: defaultTimers(),
       chores: [
         { id:'brush-teeth', title:'Brush teeth before bed', icon:'🪥', stars:3, schedule:'Every day', days:[0,1,2,3,4,5,6], dueTime:'8:45 PM', assignee:'clara', active:true, addedBy:'Dad' },
         { id:'dishes', title:'Dishes', icon:'🧽', stars:5, schedule:'Every day', days:[0,1,2,3,4,5,6], dueTime:'7:00 PM', assignee:'clara', active:true, addedBy:'Dad' },
@@ -255,14 +370,15 @@
         currentPageId: 'main',
         pages: [
           { id:'main', name:'Main hub', type:'widgets',
-            widgets:['calendar','chores','clock','stars','shopping','notes'],
+            widgets:['calendar','chores','clock','stars','notes','countdown','shopping'],
             layout:[
-              { widget:'calendar', col:0, row:0, w:5, h:4 },
-              { widget:'chores', col:5, row:0, w:5, h:4 },
-              { widget:'clock', col:0, row:4, w:3, h:3 },
-              { widget:'stars', col:3, row:4, w:2, h:3 },
-              { widget:'shopping', col:5, row:4, w:3, h:3 },
-              { widget:'notes', col:8, row:4, w:2, h:3 }
+              { widget:'calendar', col:0, row:0, w:4, h:4 },
+              { widget:'chores', col:4, row:0, w:4, h:4 },
+              { widget:'clock', col:8, row:0, w:2, h:2 },
+              { widget:'stars', col:8, row:2, w:2, h:2 },
+              { widget:'notes', col:0, row:4, w:2, h:3 },
+              { widget:'countdown', col:2, row:4, w:3, h:3 },
+              { widget:'shopping', col:5, row:4, w:5, h:3 }
             ] },
           { id:'slideshow', name:'Slideshow', type:'slideshow', widgets:['photos'] },
           { id:'night', name:'Night dim', type:'night', widgets:['clock','calendar'] }
@@ -366,10 +482,36 @@
   /* PARENT-PRIVATE ONLY. Never render this in Clara app or on TV. */
   function starValueDollars(stars) { return (stars * STAR_VALUE_CENTS / 100).toFixed(2); }
 
+  /* CSS background value for a theme background / live preview.
+     Handles gradient, solid color and image (url("...") center/cover no-repeat)
+     and layers the white overlay. Pass { includeOverlay:false } for the app
+     root variable, since body::before paints the overlay separately. */
+  function cssUrlValue(v) {
+    return String(v == null ? '' : v).replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/[\r\n]/g, '');
+  }
+  function backgroundCss(background, opts) {
+    opts = opts || {};
+    var bg = (background && typeof background === 'object') ? background
+      : { type:'gradient', value:'linear-gradient(160deg,#e8f3e4,#f7f3e3)', overlay:0 };
+    var type = bg.type === 'image' || bg.type === 'color' ? bg.type : 'gradient';
+    var val = String(bg.value == null ? '' : bg.value).trim();
+    if (!val) {
+      type = 'gradient';
+      val = 'linear-gradient(160deg,#e8f3e4,#f7f3e3)';
+    }
+    var base;
+    if (type === 'image') base = 'url("' + cssUrlValue(val) + '") center/cover no-repeat' + (opts.fixed ? ' fixed' : '');
+    else if (type === 'color') base = val;
+    else base = val;
+    var ov = Number(bg.overlay);
+    if (!isFinite(ov)) ov = 0;
+    ov = Math.max(0, Math.min(0.8, ov));
+    if (opts.includeOverlay === false || ov <= 0) return base;
+    return 'linear-gradient(rgba(255,255,255,' + ov + '),rgba(255,255,255,' + ov + ')) center/cover no-repeat, ' + base;
+  }
   function themeCssVars(theme) {
     var bg = theme.background || { type:'gradient', value:'linear-gradient(160deg,'+theme.bg+','+theme.bg2+')' };
-    var bgValue = bg.type==='image' ? 'url("'+bg.value+'") center/cover no-repeat fixed'
-                : bg.type==='color' ? bg.value : bg.value;
+    var bgValue = backgroundCss(bg, { includeOverlay:false, fixed: bg.type === 'image' });
     return {
       '--bg':theme.bg, '--bg2':theme.bg2, '--card':theme.card, '--ink':theme.ink,
       '--muted':theme.muted, '--accent':theme.accent, '--chip':theme.chip,
@@ -381,6 +523,49 @@
     var vars = themeCssVars(theme);
     if (rootEl && rootEl.style) Object.keys(vars).forEach(function(k){ rootEl.style.setProperty(k, vars[k]); });
     return vars;
+  }
+
+  /* ---- TV page order/delete helpers (protect Main; never allow empty pages). ---- */
+  function syncHubCurrent(hub) {
+    if (!hub || !Array.isArray(hub.pages) || !hub.pages.length) return hub;
+    var cur = hub.pages.find(function(p){ return p.id === hub.currentPageId; }) || hub.pages[0];
+    hub.currentPageId = cur.id;
+    hub.currentPage = cur.name || '';
+    hub.widgets = Array.isArray(cur.widgets) ? cur.widgets.slice() : [];
+    hub.layout = Array.isArray(cur.layout) ? cur.layout.map(function(e){
+      return { widget:e.widget, col:e.col, row:e.row, w:e.w, h:e.h };
+    }) : [];
+    return hub;
+  }
+  function moveHubPage(hub, pageId, dir) {
+    if (!hub || !Array.isArray(hub.pages)) return { ok:false, error:'No TV pages.' };
+    var id = String(pageId || '');
+    if (id === 'main') return { ok:false, error:'Main hub stays first.' };
+    var idx = hub.pages.findIndex(function(p){ return p.id === id; });
+    if (idx < 0) return { ok:false, error:'Page not found.' };
+    var delta = dir < 0 ? -1 : 1;
+    var to = idx + delta;
+    var minIdx = hub.pages[0] && hub.pages[0].id === 'main' ? 1 : 0;
+    if (to < minIdx || to >= hub.pages.length || to === idx) return { ok:false, error:'Already at the edge.' };
+    var tmp = hub.pages[to];
+    hub.pages[to] = hub.pages[idx];
+    hub.pages[idx] = tmp;
+    return { ok:true, index:to };
+  }
+  function deleteHubPage(hub, pageId) {
+    if (!hub || !Array.isArray(hub.pages)) return { ok:false, error:'No TV pages.' };
+    var id = String(pageId || '');
+    if (id === 'main') return { ok:false, error:'Main hub cannot be deleted.' };
+    if (hub.pages.length <= 1) return { ok:false, error:'At least one TV page is required.' };
+    var idx = hub.pages.findIndex(function(p){ return p.id === id; });
+    if (idx < 0) return { ok:false, error:'Page not found.' };
+    hub.pages.splice(idx, 1);
+    if (hub.currentPageId === id) {
+      var next = hub.pages.find(function(p){ return p.id === 'main'; }) || hub.pages[0];
+      hub.currentPageId = next.id;
+    }
+    syncHubCurrent(hub);
+    return { ok:true, currentPageId:hub.currentPageId };
   }
 
   /* Demo store: localStorage shared by parent + Clara apps on same origin,
@@ -395,6 +580,8 @@
         if (!s.clara.avatar) s.clara.avatar = defaultAvatar();
         if (!s.notifications) s.notifications = defaultNotificationSettings();
         if (!s.shop) s.shop = { priceOverrides: {}, hidden: [] };
+        if (!Array.isArray(s.timers)) s.timers = defaultTimers();
+        else s.timers = normalizeTimers(s.timers);
         return s;
       }
     } catch (e) {}
@@ -423,6 +610,9 @@
 
   var api = { STAR_VALUE_CENTS:STAR_VALUE_CENTS, THEME_PRESETS:THEME_PRESETS, seedState:seedState,
     suggestPresetKey:suggestPresetKey,
+    CHORE_ICONS:CHORE_ICONS, REWARD_ICONS:REWARD_ICONS, TIMER_ICONS:TIMER_ICONS,
+    defaultTimers:defaultTimers, normalizeTimers:normalizeTimers, addTimer:addTimer,
+    updateTimer:updateTimer, deleteTimer:deleteTimer, timerRemaining:timerRemaining, formatTimer:formatTimer,
     memberById:memberById, isParent:isParent, canApprove:canApprove, canEditTheme:canEditTheme,
     canControlTv:canControlTv, canSubmitChore:canSubmitChore, submitChore:submitChore,
     approveSubmission:approveSubmission, sendBackSubmission:sendBackSubmission,
@@ -436,6 +626,8 @@
     wearItem:wearItem, takeOffItem:takeOffItem, grantItem:grantItem,
     giftItem:giftItem, setShopPrice:setShopPrice, setShopHidden:setShopHidden,
     setStars:setStars,
+    backgroundCss:backgroundCss, syncHubCurrent:syncHubCurrent,
+    moveHubPage:moveHubPage, deleteHubPage:deleteHubPage,
     starValueDollars:starValueDollars, themeCssVars:themeCssVars, applyTheme:applyTheme,
     loadState:loadState, saveState:saveState, resetDemo:resetDemo, onExternalChange:onExternalChange };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

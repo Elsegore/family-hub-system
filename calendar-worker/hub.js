@@ -9,14 +9,15 @@
 export const GRID_COLS = 10;
 export const GRID_ROWS = 7;
 export const DEFAULT_MAIN_LAYOUT = [
-  { widget: 'calendar', col: 0, row: 0, w: 5, h: 4 },
-  { widget: 'chores', col: 5, row: 0, w: 5, h: 4 },
-  { widget: 'clock', col: 0, row: 4, w: 3, h: 3 },
-  { widget: 'stars', col: 3, row: 4, w: 2, h: 3 },
-  { widget: 'shopping', col: 5, row: 4, w: 3, h: 3 },
-  { widget: 'notes', col: 8, row: 4, w: 2, h: 3 }
+  { widget: 'calendar', col: 0, row: 0, w: 4, h: 4 },
+  { widget: 'chores', col: 4, row: 0, w: 4, h: 4 },
+  { widget: 'clock', col: 8, row: 0, w: 2, h: 2 },
+  { widget: 'stars', col: 8, row: 2, w: 2, h: 2 },
+  { widget: 'notes', col: 0, row: 4, w: 2, h: 3 },
+  { widget: 'countdown', col: 2, row: 4, w: 3, h: 3 },
+  { widget: 'shopping', col: 5, row: 4, w: 5, h: 3 }
 ];
-const MAIN_WIDGETS = ['calendar', 'chores', 'clock', 'stars', 'shopping', 'notes'];
+const MAIN_WIDGETS = ['calendar', 'chores', 'clock', 'stars', 'notes', 'countdown', 'shopping'];
 const NIGHT_LAYOUT = [
   { widget: 'clock', col: 0, row: 0, w: 3, h: 2 },
   { widget: 'calendar', col: 3, row: 0, w: 5, h: 4 }
@@ -41,6 +42,7 @@ export const DEFAULT_SNAPSHOT = {
   chores: ['Brush teeth before bed', 'Dishes', 'Shower', 'Clean Litter (waiting to rate)', 'Clean your room'],
   claraStars: 37,
   shopping: ['Milk', 'Eggs', 'Cat litter'],
+  timers: [],
   photos: [],
   slideshow: { enabled: true, secondsPerPhoto: 8 },
   nightDim: { enabled: true, start: '9:00 PM', end: '7:00 AM', startHour: 21, endHour: 7 },
@@ -49,7 +51,7 @@ export const DEFAULT_SNAPSHOT = {
 
 const ROKU_COLOR = /^0x[0-9A-Fa-f]{8}$/;
 const WIDGET_NAMES = ['calendar', 'chores', 'weather', 'shopping', 'stars', 'countdown', 'photos', 'clock', 'notes'];
-const GRID_SIZES = { calendar: [5, 4], chores: [5, 4], clock: [3, 2], stars: [2, 2], shopping: [3, 3], notes: [2, 3] };
+const GRID_SIZES = { calendar: [5, 4], chores: [5, 4], clock: [3, 2], stars: [2, 2], shopping: [3, 3], countdown: [3, 3], notes: [2, 3] };
 const PAGE_TYPES = ['widgets', 'slideshow', 'night'];
 
 function isObj(v) { return !!v && typeof v === 'object' && !Array.isArray(v); }
@@ -77,6 +79,43 @@ function text(v, fb, maxLen) {
 function httpUrl(v) {
   const s = typeof v === 'string' ? v.trim() : '';
   return /^https?:\/\/\S+$/i.test(s) ? s.slice(0, 2000) : '';
+}
+
+function cleanTimerText(v, max) {
+  if (typeof v !== 'string') return '';
+  return v.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, max || 60);
+}
+
+/* Countdown timers are display-only: id/title/icon/targetAt ISO instant,
+   max 12. Anything else (including dollar values) is dropped. */
+export function sanitizeTimers(v) {
+  const out = [];
+  if (!Array.isArray(v)) return out;
+  const seen = new Set();
+  for (const raw of v) {
+    if (!isObj(raw) || out.length >= 12) continue;
+    const title = cleanTimerText(raw.title, 60);
+    if (!title) continue;
+    const rawTarget = typeof raw.targetAt === 'string' ? raw.targetAt.trim() : '';
+    if (!rawTarget || rawTarget.length > 80) continue;
+    const ms = Date.parse(rawTarget);
+    if (!isFinite(ms)) continue;
+    let id = typeof raw.id === 'string' ? raw.id.trim() : '';
+    id = id.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 60);
+    if (!id || seen.has(id)) {
+      let n = out.length + 1;
+      id = 'timer-' + n;
+      while (seen.has(id)) { n++; id = 'timer-' + n; }
+    }
+    seen.add(id);
+    out.push({
+      id,
+      title,
+      icon: cleanTimerText(raw.icon, 8) || '⏳',
+      targetAt: new Date(ms).toISOString()
+    });
+  }
+  return out;
 }
 
 function strList(v, maxItems, maxLen) {
@@ -200,10 +239,16 @@ export function sanitizeHubSnapshot(raw) {
   };
 
   const pages = [];
+  const seenPages = new Set();
   if (Array.isArray(src.pages)) {
     for (const p of src.pages) {
       if (!isObj(p) || pages.length >= 12) continue;
-      const id = pageId(p.id, 'page-' + (pages.length + 1));
+      let id = pageId(p.id, 'page-' + (pages.length + 1));
+      if (seenPages.has(id)) {
+        let n = pages.length + 1, cand = 'page-' + n;
+        while (seenPages.has(cand)) { n++; cand = 'page-' + n; }
+        id = cand;
+      }
       const type = pageType(p.type);
       const hasLayout = Array.isArray(p.layout);
       let layout = layoutList(p.layout);
@@ -214,13 +259,31 @@ export function sanitizeHubSnapshot(raw) {
       } else if (hasLayout && type !== 'slideshow') {
         widgets = layout.map(e => e.widget);
       }
+      if (id === 'main' && (type !== 'widgets' || (!layout.length && !widgets.length))) {
+        layout = cloneLayout(DEFAULT_MAIN_LAYOUT);
+        widgets = MAIN_WIDGETS.slice();
+      }
+      seenPages.add(id);
       pages.push({
         id,
         name: text(p.name, 'Page ' + (pages.length + 1), 60),
-        type,
+        type: id === 'main' ? 'widgets' : type,
         widgets,
         layout
       });
+    }
+  }
+  if (pages.length) {
+    const mainIdx = pages.findIndex(p => p.id === 'main');
+    if (mainIdx === -1) {
+      if (pages.length >= 12) pages.pop();
+      pages.unshift({
+        id: 'main', name: 'Main hub', type: 'widgets',
+        widgets: MAIN_WIDGETS.slice(), layout: cloneLayout(DEFAULT_MAIN_LAYOUT)
+      });
+    } else if (mainIdx > 0) {
+      const mainPage = pages.splice(mainIdx, 1)[0];
+      pages.unshift(mainPage);
     }
   }
   const finalPages = pages.length ? pages
@@ -252,6 +315,7 @@ export function sanitizeHubSnapshot(raw) {
     chores: src.chores === undefined ? d.chores.slice() : strList(src.chores, 40, 160),
     claraStars: src.claraStars === undefined ? d.claraStars : intNum(src.claraStars, 0, 0, 1000000),
     shopping: src.shopping === undefined ? d.shopping.slice() : strList(src.shopping, 60, 160),
+    timers: src.timers === undefined ? d.timers.map(t => ({ id: t.id, title: t.title, icon: t.icon, targetAt: t.targetAt })) : sanitizeTimers(src.timers),
     photos,
     slideshow: {
       enabled: typeof sl.enabled === 'boolean' ? sl.enabled : d.slideshow.enabled,

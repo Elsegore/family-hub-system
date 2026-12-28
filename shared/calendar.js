@@ -17,10 +17,17 @@
 
   function isConfigured(config) { return !!workerUrl(config); }
 
-  function buildUrl(base, days) {
+  function buildUrl(base, days, range) {
     var url = String(base || '').replace(/\/+$/, '');
     var d = Number(days) || DEFAULT_DAYS;
-    return url + (url.indexOf('?') === -1 ? '?' : '&') + 'days=' + encodeURIComponent(d);
+    var q = 'days=' + encodeURIComponent(d);
+    if (range && /^\d{4}-\d{2}-\d{2}$/.test(String(range.from || ''))) {
+      q += '&from=' + encodeURIComponent(range.from);
+    }
+    if (range && /^\d{4}-\d{2}-\d{2}$/.test(String(range.to || ''))) {
+      q += '&to=' + encodeURIComponent(range.to);
+    }
+    return url + (url.indexOf('?') === -1 ? '?' : '&') + q;
   }
 
   function pad2(n) { return (n < 10 ? '0' : '') + n; }
@@ -36,6 +43,61 @@
   }
 
   function dayKey(d) { return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()); }
+  function addDays(d, n) {
+    var out = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+    out.setDate(out.getDate() + n);
+    return out;
+  }
+  function startOfWeek(d) {
+    var out = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+    out.setDate(out.getDate() - out.getDay());
+    return out;
+  }
+  function weekDates(d) {
+    var start = startOfWeek(d), out = [];
+    for (var i = 0; i < 7; i++) out.push(addDays(start, i));
+    return out;
+  }
+  /* Month grid (6 or fewer weeks, Sunday-first), month is 0-based. */
+  function monthMatrix(year, month) {
+    var first = new Date(year, month, 1);
+    var last = new Date(year, month + 1, 0);
+    var cur = startOfWeek(first), weeks = [], week = [];
+    while (cur.getTime() <= last.getTime() || week.length) {
+      week.push(new Date(cur.getFullYear(), cur.getMonth(), cur.getDate()));
+      if (week.length === 7) { weeks.push(week); week = []; }
+      cur = addDays(cur, 1);
+      if (week.length === 0 && cur.getTime() > last.getTime()) break;
+    }
+    return weeks;
+  }
+  function weekRange(d) {
+    var days = weekDates(d);
+    return { from: dayKey(days[0]), to: dayKey(days[6]) };
+  }
+  function monthRange(year, month) {
+    var m = monthMatrix(year, month);
+    var first = m[0][0], last = m[m.length - 1][6];
+    return { from: dayKey(first), to: dayKey(last) };
+  }
+  function eventsByLocalDate(events) {
+    var map = {};
+    (events || []).forEach(function (e) {
+      var d = parseStartDate(e);
+      if (!d) return;
+      var k = dayKey(d);
+      if (!map[k]) map[k] = [];
+      map[k].push(e);
+    });
+    Object.keys(map).forEach(function (k) {
+      map[k].sort(function (a, b) {
+        if (!!a.allDay !== !!b.allDay) return a.allDay ? -1 : 1;
+        var da = parseStartDate(a), db = parseStartDate(b);
+        return (da ? da.getTime() : 0) - (db ? db.getTime() : 0);
+      });
+    });
+    return map;
+  }
 
   function formatWhen(e) {
     var d = parseStartDate(e);
@@ -74,7 +136,7 @@
     var fetchFn = opts.fetchImpl || (typeof global.fetch === 'function' ? global.fetch.bind(global) : null);
     if (!fetchFn) return Promise.reject(new Error('Fetch is not available on this device.'));
     var days = Number(opts.days) || DEFAULT_DAYS;
-    var url = buildUrl(base, days);
+    var url = buildUrl(base, days, { from: opts.from, to: opts.to });
     var timeoutMs = opts.timeoutMs == null ? 15000 : Number(opts.timeoutMs);
     var ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
     var timer = ctrl && timeoutMs > 0 ? setTimeout(function () { ctrl.abort(); }, timeoutMs) : null;
@@ -184,7 +246,8 @@
       if (inFlight) return inFlight;
       state.status = 'loading'; state.error = ''; emit();
       var p = fetchCalendar({
-        config: config, days: opts.days, fetchImpl: opts.fetchImpl, timeoutMs: opts.timeoutMs
+        config: config, days: opts.days, from: opts.from, to: opts.to,
+        fetchImpl: opts.fetchImpl, timeoutMs: opts.timeoutMs
       }).then(function (res) {
         state.status = 'ready';
         state.events = res.events;
@@ -248,6 +311,14 @@
     buildUrl: buildUrl,
     fetchCalendar: fetchCalendar,
     normalizeEvent: normalizeEvent,
+    dayKey: dayKey,
+    addDays: addDays,
+    startOfWeek: startOfWeek,
+    weekDates: weekDates,
+    monthMatrix: monthMatrix,
+    weekRange: weekRange,
+    monthRange: monthRange,
+    eventsByLocalDate: eventsByLocalDate,
     groupByDay: groupByDay,
     calendarLines: calendarLines,
     formatWhen: formatWhen,

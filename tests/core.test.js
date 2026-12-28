@@ -49,10 +49,14 @@ r = FH.setStars(s, 0, 'parent-mom');
 check('other parent can set stars to 0 with history entry', r.ok && s.clara.stars === 0 &&
   /Stars adjusted -40 \(now 0 stars\)/.test(s.history[0].text));
 check('setStars rejects blank / non-numeric', !FH.setStars(s, '', 'parent-tj').ok && !FH.setStars(s, 'abc', 'parent-tj').ok);
-check('seed main page has 10x7 layout incl. clock + stars',
-  FH.seedState().hub.pages[0].layout.length === 6 &&
-  FH.seedState().hub.pages[0].layout.some(e => e.widget === 'clock') &&
-  FH.seedState().hub.pages[0].layout.some(e => e.widget === 'stars'));
+check('seed main page has 10x7 layout incl. clock + stars + countdown',
+  (() => {
+    const lay = FH.seedState().hub.pages[0].layout;
+    return Array.isArray(lay) && lay.length === 7 &&
+      lay.some(e => e.widget === 'clock') &&
+      lay.some(e => e.widget === 'stars') &&
+      lay.some(e => e.widget === 'countdown');
+  })());
 
 // parent-private value helper (never Clara/TV)
 check('value helper 40 stars = 10.00', FH.starValueDollars(40) === '10.00');

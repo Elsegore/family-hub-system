@@ -270,8 +270,9 @@ async function openApp(store, email, label){
   }, 'hub sync');
   // normalizeHub keeps a 10x7 layout on every page; parents can save overlap + custom grid
   assert.ok(mom.state.hub.pages.every(function(p){ return Array.isArray(p.layout); }));
-  assert.strictEqual(mom.state.hub.pages[0].layout.length, 6);
+  assert.strictEqual(mom.state.hub.pages[0].layout.length, 7);
   assert.ok(mom.state.hub.pages[0].layout.some(function(e){ return e.widget === 'clock'; }));
+  assert.ok(mom.state.hub.pages[0].layout.some(function(e){ return e.widget === 'countdown'; }));
   const hubGrid = clone(mom.state.hub);
   const mainGrid = hubGrid.pages.find(function(p){ return p.id === 'main'; });
   mainGrid.layout = [

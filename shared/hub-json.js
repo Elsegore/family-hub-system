@@ -5,6 +5,7 @@
   'use strict';
   var CAL = global.FamilyHubCalendar || (typeof require === 'function' ? require('./calendar.js') : null);
   var GRID = global.FamilyHubGrid || (typeof require === 'function' ? require('./grid.js') : null);
+  var FH = global.FamilyHub || (typeof require === 'function' ? require('./core.js') : null);
 
   /* One page in the TV snapshot: id/name/type + layout (10x7 grid entries)
      and widgets kept in sync with the layout order (= draw order). */
@@ -54,6 +55,31 @@
     });
   }
 
+  /* TV-safe countdown timers: id/title/icon/targetAt only, max 12.
+     Never includes dollar values or anything outside the whitelist. */
+  function tvTimers(raw) {
+    var list = [];
+    if (FH && FH.normalizeTimers) {
+      list = FH.normalizeTimers(raw);
+    } else if (Array.isArray(raw)) {
+      raw.forEach(function (t) {
+        if (!t || typeof t !== 'object' || list.length >= 12) return;
+        var title = String(t.title == null ? '' : t.title).trim().slice(0, 60);
+        var ms = Date.parse(String(t.targetAt || ''));
+        if (!title || !isFinite(ms)) return;
+        list.push({
+          id: String(t.id || ('timer-' + (list.length + 1))).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 60),
+          title: title,
+          icon: String(t.icon == null ? '' : t.icon).trim().slice(0, 8) || '⏳',
+          targetAt: new Date(ms).toISOString()
+        });
+      });
+    }
+    return list.map(function (t) {
+      return { id: t.id, title: t.title, icon: t.icon, targetAt: t.targetAt };
+    });
+  }
+
   function buildHubJson(state, calendarEvents, opts) {
     opts = opts || {};
     state = state || {};
@@ -61,9 +87,13 @@
     var bg = theme.background || {};
     var bgImage = (bg.type === 'image') ? tvSafeUrl(bg.value) : '';
     var hub = state.hub || {};
-    var pages = Array.isArray(hub.pages) ? hub.pages : [];
-    var page = pages.find(function (p) { return p.id === hub.currentPageId; }) || pages[0] ||
-      { id: 'main', name: 'Main hub', type: 'widgets', widgets: [] };
+    var pages = Array.isArray(hub.pages) ? hub.pages.filter(function (p) { return p && p.id; }) : [];
+    if (!pages.length) {
+      var seedHub = (FH && FH.seedState) ? FH.seedState().hub : null;
+      if (seedHub && Array.isArray(seedHub.pages)) pages = seedHub.pages;
+    }
+    if (!pages.length) pages = [{ id: 'main', name: 'Main hub', type: 'widgets', widgets: [] }];
+    var page = pages.find(function (p) { return p.id === hub.currentPageId; }) || pages[0];
     var pageOut = pageSnapshot(page);
     var pagesOut = pages.map(pageSnapshot);
 
@@ -111,6 +141,7 @@
       chores: chores,
       claraStars: Number(state.clara && state.clara.stars) || 0,
       shopping: Array.isArray(hub.shopping) ? hub.shopping.slice() : [],
+      timers: tvTimers(state.timers),
       photos: photos,
       slideshow: {
         enabled: !!slideshow.enabled,
@@ -127,7 +158,7 @@
     };
   }
 
-  var api = { buildHubJson: buildHubJson, hexToRoku: hexToRoku, parseHourLabel: parseHourLabel };
+  var api = { buildHubJson: buildHubJson, hexToRoku: hexToRoku, parseHourLabel: parseHourLabel, tvTimers: tvTimers };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.FamilyHubJson = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -16,6 +16,10 @@ families/{familyId}        { name }   // optional; falls back to FAMILY_NAME in 
                        storage; host the photo and paste its link).
   state/hub            { currentPageId, pages[], slideshow{enabled,secondsPerPhoto,photos[]},
                          nightDim{enabled,start,end}, shopping[], notes }
+  state/timers         { timers:[{id,title,icon,targetAt}], updatedAt }
+                         Custom countdown timers (Home + TV countdown widget).
+                         targetAt is an ISO UTC instant; display is local on device/TV.
+                         No dollar values.
   state/tv             { json: "<TV-safe snapshot JSON>", updatedAt, version: 1 }
                        Parent app publishes (debounced) whenever display state changes;
                        public read (so the Worker /hub.json can fetch it), parent write.

@@ -97,8 +97,27 @@ function normalizeHub(h){
   var out = Object.assign({}, base, h || {});
   out.slideshow = Object.assign({}, base.slideshow, (h && h.slideshow) || {});
   out.nightDim = Object.assign({}, base.nightDim, (h && h.nightDim) || {});
-  if (!Array.isArray(out.pages) || !out.pages.length) out.pages = base.pages;
   if (!Array.isArray(out.shopping)) out.shopping = [];
+  var rawPages = Array.isArray(out.pages) ? out.pages : [];
+  var seen = {};
+  var pages = [];
+  rawPages.forEach(function(p){
+    if (!p || typeof p !== 'object') return;
+    var id = typeof p.id === 'string' ? p.id.trim() : '';
+    if (!id || seen[id]) return;
+    seen[id] = true;
+    pages.push(Object.assign({}, p, { id: id }));
+  });
+  if (!pages.length) pages = base.pages.map(function(p){ return JSON.parse(JSON.stringify(p)); });
+  // Main hub is protected: it always exists and always stays first.
+  var mainPg = pages.find(function(p){ return p.id === 'main'; });
+  if (!mainPg) {
+    mainPg = JSON.parse(JSON.stringify(base.pages[0]));
+    pages.unshift(mainPg);
+  } else if (pages[0].id !== 'main') {
+    pages = [mainPg].concat(pages.filter(function(p){ return p.id !== 'main'; }));
+  }
+  out.pages = pages;
   var G = (typeof window !== 'undefined') ? window.FamilyHubGrid : null;
   if (G) {
     out.pages = out.pages.map(function(p){
@@ -109,13 +128,13 @@ function normalizeHub(h){
       if (!Array.isArray(p.widgets)) p.widgets = [];
       return p;
     });
-    var cur = out.pages.find(function(p){ return p.id === out.currentPageId; }) || out.pages[0];
-    if (cur) {
-      out.currentPageId = cur.id;
-      out.currentPage = cur.name;
-      out.widgets = (cur.widgets || []).slice();
-      out.layout = (cur.layout || []).map(function(e){ return { widget:e.widget, col:e.col, row:e.row, w:e.w, h:e.h }; });
-    }
+  }
+  var cur = out.pages.find(function(p){ return p.id === out.currentPageId; }) || out.pages[0];
+  if (cur) {
+    out.currentPageId = cur.id;
+    out.currentPage = cur.name || '';
+    out.widgets = (cur.widgets || []).slice();
+    out.layout = (cur.layout || []).map(function(e){ return { widget:e.widget, col:e.col, row:e.row, w:e.w, h:e.h }; });
   }
   return out;
 }
@@ -143,6 +162,7 @@ function blankState(){
     clara: { stars:0, streakDays:0, avatar: (seed.clara.avatar || FH.defaultAvatar()) },
     shop: { priceOverrides:{}, hidden:[] },
     notifications: FH.defaultNotificationSettings(),
+    timers: FH.defaultTimers(),
     chores: [],
     submissions: [],
     rewards: [],
@@ -236,6 +256,11 @@ function attachListeners(){
 
   listeners.push(f.collection('state').doc('notifications').onSnapshot(function(doc){
     liveState.notifications = FH.normalizeNotificationSettings(doc.exists ? doc.data() : null);
+    scheduleEmit();
+  }, onErr));
+
+  listeners.push(f.collection('state').doc('timers').onSnapshot(function(doc){
+    liveState.timers = doc.exists ? FH.normalizeTimers((doc.data() || {}).timers) : FH.defaultTimers();
     scheduleEmit();
   }, onErr));
 
@@ -697,6 +722,49 @@ function saveNotifications(settings){
   return col('state').doc('notifications').set(clean(FH.normalizeNotificationSettings(settings)));
 }
 
+/* Parent-only: save custom countdown timers (state/timers).
+   Timers are title/icon/targetAt only — stars only, no dollars. */
+function saveTimers(timers){
+  var e = roleError(['parent'], 'Only a parent can change countdowns.');
+  if (e) return Promise.reject(e);
+  if (!Array.isArray(timers)) return Promise.reject(new Error('Timers list missing.'));
+  return col('state').doc('timers').set(clean({
+    timers: FH.normalizeTimers(timers),
+    updatedAt: Date.now()
+  }));
+}
+
+/* Parent-only: upload a compressed photo to media-worker (Cloudflare KV).
+   Returns { ok, url, key }. Used for theme backgrounds + slideshow photos. */
+function uploadMedia(blob, kind){
+  var e = roleError(['parent'], 'Only a parent can upload photos.');
+  if (e) return Promise.reject(e);
+  var base = String(CFG.MEDIA_WORKER_URL || '').trim().replace(/\/+$/, '');
+  if (!base) return Promise.reject(new Error('Photo uploads are not connected yet. Add MEDIA_WORKER_URL in shared/firebase-config.js.'));
+  if (!currentUser) return Promise.reject(new Error('Sign in first.'));
+  if (!blob || typeof blob.size !== 'number' || blob.size <= 0) return Promise.reject(new Error('No photo selected.'));
+  if (blob.size > 5 * 1024 * 1024) return Promise.reject(new Error('Photo is still too large (5 MB max). Pick a smaller photo.'));
+  var type = blob.type || 'image/jpeg';
+  return currentUser.getIdToken().then(function(idToken){
+    var url = base + '/upload?familyId=' + encodeURIComponent(CFG.FAMILY_ID) +
+      '&kind=' + encodeURIComponent(kind || 'photo');
+    return fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': type, 'Authorization': 'Bearer ' + idToken },
+      body: blob
+    });
+  }).then(function(res){
+    return res.text().then(function(text){
+      var data = null;
+      try { data = JSON.parse(text); } catch (err) {}
+      if (!res.ok || !data || !data.url) {
+        throw new Error((data && data.error) || ('Photo upload failed (HTTP ' + res.status + ').'));
+      }
+      return data;
+    });
+  });
+}
+
 /* Phone (native shell) device token registration for push notifications.
    Roles parent + kid only; TV shells never register. */
 function registerDevice(token, platform){
@@ -757,6 +825,7 @@ function seedFamily(){
       tx.set(f.collection('clara').doc('profile'), clean(seed.clara));
       tx.set(f.collection('state').doc('shop'), clean(seed.shop));
       tx.set(f.collection('state').doc('notifications'), clean(seed.notifications));
+      tx.set(f.collection('state').doc('timers'), clean({ timers: seed.timers, updatedAt: Date.now() }));
       seed.chores.forEach(function(c){ tx.set(f.collection('chores').doc(c.id), clean(c)); });
       seed.rewards.forEach(function(r){ tx.set(f.collection('rewards').doc(r.id), clean(r)); });
       return { ok:true };
@@ -798,6 +867,8 @@ window.FamilyHubFirebase = {
   giftItem: giftItem,
   saveShop: saveShop,
   saveNotifications: saveNotifications,
+  saveTimers: saveTimers,
+  uploadMedia: uploadMedia,
   registerDevice: registerDevice,
   removeDevice: removeDevice,
   notify: notify,

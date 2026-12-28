@@ -1,0 +1,29 @@
+﻿name = "family-hub-media"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+# Photo/media upload worker (Cloudflare KV). Parents upload compressed photos;
+# the worker stores them and serves public https://.../f/<key> URLs for the
+# Family Hub TV slideshow and custom backgrounds.
+#
+# One-time setup:
+#   npx wrangler kv namespace create MEDIA -c media-worker/wrangler.toml
+#   npx wrangler kv namespace create MEDIA --preview -c media-worker/wrangler.toml
+#   -> paste the IDs below
+#
+# Deploy:
+#   npx wrangler deploy -c media-worker/wrangler.toml
+# Then put the printed https://family-hub-media.<subdomain>.workers.dev URL in
+# shared/firebase-config.js as MEDIA_WORKER_URL and redeploy web.
+
+[vars]
+# Same public Firebase web config values as shared/firebase-config.js
+# (safe to commit - security is Firebase Auth + Firestore rules + role check).
+FIREBASE_PROJECT_ID = "family-hub-f1b11"
+FIREBASE_API_KEY = "AIzaSyCoRC5lGT4W3xvRqIlQL-_xb08fGofdTdw"
+FAMILY_ID = "mcvay"
+
+[[kv_namespaces]]
+binding = "MEDIA"
+id = "REPLACE_WITH_KV_NAMESPACE_ID"
+preview_id = "REPLACE_WITH_PREVIEW_KV_NAMESPACE_ID"

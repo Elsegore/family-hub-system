@@ -22,12 +22,13 @@ Web apps are HTML/CSS/JS, Capacitor-ready. Demo mode = localStorage seed data.
    Never write to Google Calendar from these apps.
 6. **No device control** (TV power/volume, bulbs, AC) in this version.
    "Control the TV" = control what the hub shows: pages/widgets/slideshow.
-7. **Bottom nav stays:** Home Chores Calendar Stars Rewards TV Family
-   (parent); Home Chores Monster Stars Rewards Family (Clara — Monster replaces
-   Calendar on her phone; Calendar stays parent + TV). Monster items/avatars
-   live inside Rewards on parent and the Monster tab on Clara. Mint/cream, dark
-   green, white rounded cards, pink chips, red accents unless the family theme
-   says otherwise.
+7. **Bottom nav:** parent is `Home · Chores · Calendar · Rewards · TV · Family`
+   (Stars tab removed; Clara star details/edit live on Home → child details).
+   Clara stays `Home · Chores · Monster · Stars · Rewards · Family` (Monster
+   replaces Calendar on her phone; Calendar stays parent + TV). Monster
+   items/avatars live inside Rewards on parent and the Monster tab on Clara.
+   Mint/cream, dark green, white rounded cards, pink chips, red accents unless
+   the family theme says otherwise.
 8. **Mainly one hub page.** Extra pages = slideshow + night dim.
 9. Astro may later read/add/remind via the same Firestore; approvals and
    star spending always need a parent's say-so. Don't build auto-approve.
@@ -48,15 +49,16 @@ Web apps are HTML/CSS/JS, Capacitor-ready. Demo mode = localStorage seed data.
     device-code flow).
 
 ## Where things live
-- shared/core.js — seed data, roles, approve/redeem/theme/avatar/shop/notification-settings logic (tested)
+- shared/core.js — seed data, roles, approve/redeem/theme/avatar/shop/notification-settings/timers logic (tested)
 - shared/theme.css — shared look, CSS variables from theme
 - shared/monsters/ — Monster Pack v7 runtime (catalog.json, monster-avatar.js, monster-animations.css, SVG/PNG art)
 - parent-app/app.js, clara-app/app.js — tabbed single-page apps (Clara has Monster tab, no Calendar)
-- firebase/ — rules + data model; shared/firebase.js — live adapter (avatar/shop/devices/notifications)
-- calendar-worker/worker.js — iCal -> JSON, RRULE expanded for next 30 days (read-only)
+- firebase/ — rules + data model; shared/firebase.js — live adapter (avatar/shop/devices/notifications/timers/media upload)
+- calendar-worker/worker.js — iCal -> JSON, RRULE expanded (read-only); supports optional `from`/`to` (YYYY-MM-DD) for month/week calendar views
 - notifications-worker/worker.js — FCM HTTP v1 push worker (POST /notify + 5-min cron: quiet hours, digest, chore reminders); FIREBASE_SERVICE_ACCOUNT secret only on Cloudflare
+- media-worker/worker.js — Cloudflare Worker + KV photo uploads (`POST /upload`, `GET /f/<key>`); parent-auth only; public image URLs for TV/backgrounds
 - shared/notify.js — native Capacitor push wrapper (permission, token register, tap routing; browser no-op)
-- shared/calendar.js — parent app calendar fetch/cache/format helper (uses CALENDAR_WORKER_URL)
+- shared/calendar.js — parent app calendar fetch/cache/format + month/week/planner helpers (uses CALENDAR_WORKER_URL)
 - shared/hub-json.js + tools/build-hub-json.js — TV-safe hub snapshot builder
   (also used by parent-app publishTv() and the worker); CLI is optional preview
 - calendar-worker/hub.js + worker.js `GET /hub.json` — reads Firestore
@@ -64,7 +66,7 @@ Web apps are HTML/CSS/JS, Capacitor-ready. Demo mode = localStorage seed data.
 - parent-app/app.js `publishTv()` — debounced parent-only write to `state/tv`
 - roku-hub/ — BrightScript/SceneGraph channel; FetchTask (Task node) polls
   DATA_URL in components/HubScene.brs every 60 s, repaints theme, slideshow,
-  night dim (tests/hub.test.mjs covers the pipeline + Roku static checks)
+  night dim, countdown widget (tests/hub.test.mjs covers the pipeline + Roku static checks)
 - firebase.json + tools/deploy-web.js — Firebase Hosting of parent + Clara web
   apps and `dist/web/version.json` (auto-reload); `tools/watch-web.js` watcher
 - shared/updater.js + FamilyHubUpdatePlugin.java (both apps) + tools/release-apk.js
