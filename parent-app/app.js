@@ -321,6 +321,13 @@ function viewHome(){
    '<h2>Countdowns</h2>'+
    (timers.length ? timers.map(timerCard).join('') : '<div class="card"><div class="meta">No countdowns yet. Add one for birthdays, trips, school events, or holidays.</div></div>')+
    (isParent()?'<button class="btn btn-soft" id="timer-add">+ Add countdown</button>':'')+
+   '<h2>Shopping / to-do list</h2><div class="card">'+
+   ((state.hub.shopping||[]).length ? (state.hub.shopping||[]).map(function(s,i){
+     return '<div class="row" style="margin:8px 0"><div class="grow title">'+esc(s)+'</div>'+
+     '<button class="btn btn-soft btn-sm" data-home-shop-del="'+i+'">Done</button></div>';
+   }).join('') : '<div class="meta">Nothing on the list.</div>')+
+   '<div class="row" style="margin-top:10px"><input id="home-shop-add" placeholder="Add item..." style="margin:0">'+
+   '<button class="btn btn-soft btn-sm" id="home-shop-btn">Add</button></div></div>'+
    (w.length?'<h2>Waiting to rate</h2>'+w.map(approvalCard).join(''):'')+
    '<h2>Today\'s chores</h2><div class="card"><div class="title">👧 Clara</div>'+
    today.map(function(c){
@@ -372,6 +379,17 @@ function viewHome(){
   document.getElementById('home-shopping').onclick=openShoppingModal;
   var ta=document.getElementById('timer-add'); if(ta) ta.onclick=function(){ openTimerModal(null); };
   app.querySelectorAll('[data-timer-edit]').forEach(function(b){ b.onclick=function(){ openTimerModal(b.dataset.timerEdit); }; });
+  app.querySelectorAll('[data-home-shop-del]').forEach(function(b){ b.onclick=function(){
+    var i=Number(b.dataset.homeShopDel);
+    updateHub(function(h){ if(Array.isArray(h.shopping)) h.shopping.splice(i,1); });
+  }; });
+  var hsb=document.getElementById('home-shop-btn');
+  if(hsb) hsb.onclick=function(){
+    var inp=document.getElementById('home-shop-add'); var v=inp?inp.value.trim():''; if(!v) return;
+    updateHub(function(h){ if(!Array.isArray(h.shopping)) h.shopping=[]; h.shopping.push(v); });
+  };
+  var hsi=document.getElementById('home-shop-add');
+  if(hsi) hsi.onkeydown=function(e){ if(e.key==='Enter'){ e.preventDefault(); var b=document.getElementById('home-shop-btn'); if(b) b.click(); } };
 }
 
 function viewChild(){
