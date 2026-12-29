@@ -294,9 +294,9 @@ async function openApp(store, email, label){
   await mom.api.saveHub(legacyHub);
   await waitFor(function(){
     const m = mom.state.hub.pages[0];
-    return Array.isArray(m.layout) && m.layout.length === 3;
+    return Array.isArray(m.layout) && m.layout.length === 4;
   }, 'legacy hub gets default layout');
-  assert.strictEqual(mom.state.hub.pages[0].layout.map(function(e){ return e.widget; }).join(','), 'calendar,chores,clock');
+  assert.strictEqual(mom.state.hub.pages[0].layout.map(function(e){ return e.widget; }).join(','), 'calendar,weather,chores,clock');
   // put the main page with clock/stars back for the TV snapshot test
   hubGrid.currentPageId = 'main';
   await mom.api.saveHub(hubGrid);

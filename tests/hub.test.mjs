@@ -534,6 +534,9 @@ try {
     /updates\.json/.test(updater) && /downloadAndInstall/.test(updater) && /sha256/.test(updater) &&
     /ALLOW_UNKNOWN_SOURCES/.test(updater) && /openInstallSettings/.test(updater) &&
     !/starValueDollars|STAR_VALUE_CENTS|starValue\s*\(/.test(updater));
+  check('updater: reads the published updates.json shape ({ apps: { parent, clara } }) written by release-apk.js',
+    /data\.apps\s*&&\s*data\.apps\[appKey\]/.test(updater) &&
+    /updates\.apps\[item\.meta\.key\]\s*=\s*entry/.test(releaseApk));
   check('updater: both apps load updater.js before app.js and have Check for updates on Family tab',
     /shared\/updater\.js/.test(parentHtml) && parentHtml.indexOf('shared/updater.js') < parentHtml.indexOf('app.js') &&
     /shared\/updater\.js/.test(claraHtml) && claraHtml.indexOf('shared/updater.js') < claraHtml.indexOf('app.js') &&

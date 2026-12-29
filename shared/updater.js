@@ -71,7 +71,9 @@
     var P = plugin();
     if (!P || !P.getInfo || !nativeInfo) return Promise.resolve({ status: 'web' });
     return fetchJson(siteBase + 'updates.json').then(function (data) {
-      var entry = data && data[appKey];
+      // release-apk.js writes { apps: { parent: {...}, clara: {...} } };
+      // keep the flat fallback for older hand-edited files.
+      var entry = data && ((data.apps && data.apps[appKey]) || data[appKey]);
       if (entry && entry.apk && Number(entry.versionCode) > Number(nativeInfo.versionCode || 0)) {
         latestEntry = entry;
         return { status: 'update', entry: entry, current: nativeInfo.versionName || '' };
