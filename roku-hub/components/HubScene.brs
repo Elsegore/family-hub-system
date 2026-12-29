@@ -587,7 +587,7 @@ function widgetText(k as string) as object
             head = "SHOPPING"
         end if
         shList = m.data.shopping
-        if k = "todo" and m.data.todo <> invalid then shList = m.data.todo
+        if k = "todo" then shList = m.data.todo
         if shList = invalid or shList.count() = 0 then
             lines.push("Nothing on the list")
             oneLine = "Nothing on the list"

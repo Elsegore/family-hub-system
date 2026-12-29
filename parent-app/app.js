@@ -94,7 +94,7 @@ function render(){
     if (tab==='calendar' && calClient && calState.status!=='disabled' && calClient.isStale(60000)) calClient.refresh();
   }; });
   try {
-    ({home:viewHome,chores:viewChores,calendar:viewCalendar,rewards:viewRewards,tv:viewTv,family:viewFamily,child:viewChild,meals:viewMeals})[tab]();
+    ({home:viewHome,chores:viewChores,calendar:viewCalendar,rewards:viewRewards,tv:viewTv,family:viewFamily,child:viewChild,meals:viewMeals,pantry:viewPantry,shopping:viewShopping,todo:viewTodo})[tab]();
   } catch(e) {
     console.error('view error', e);
     app.innerHTML = '<h1>Something went wrong</h1><div class="card"><div class="title">This page hit an error</div><div class="meta">'+esc((e&&e.message)||String(e))+'</div><button class="btn btn-soft" id="err-home">Go home</button></div>';
@@ -167,7 +167,7 @@ function startNotify(){
   if(!live || !window.FamilyHubNotify) return;
   window.FamilyHubNotify.start({
     onTap: function(t){
-      var ok = ['home','chores','calendar','rewards','tv','family','child','meals'];
+      var ok = ['home','chores','calendar','rewards','tv','family','child','meals','pantry','shopping','todo'];
       tab = ok.indexOf(t) >= 0 ? t : 'home';
       if (tab === 'child') childTab = 'home';
       render();
@@ -319,6 +319,8 @@ function viewHome(){
    '<div class="row" style="margin-top:14px;flex-wrap:wrap">'+
    '<button class="btn btn-soft btn-sm" id="home-calendar">📅 Calendar</button>'+
    '<button class="btn btn-soft btn-sm" id="home-meals">🍽️ Meal planner</button>'+
+   '<button class="btn btn-soft btn-sm" id="home-pantry">🥫 Pantry</button>'+
+   '<button class="btn btn-soft btn-sm" id="home-shopping">🛒 Shopping</button>'+
    '</div>'+
    '<h2>Countdowns</h2>'+
    (timers.length ? timers.map(timerCard).join('') : '<div class="card"><div class="meta">No countdowns yet. Add one for birthdays, trips, school events, or holidays.</div></div>')+
@@ -372,6 +374,8 @@ function viewHome(){
     }
   };
   document.getElementById('home-meals').onclick=function(){ tab='meals'; render(); window.scrollTo(0,0); };
+  document.getElementById('home-pantry').onclick=function(){ tab='pantry'; render(); window.scrollTo(0,0); };
+  document.getElementById('home-shopping').onclick=function(){ tab='shopping'; render(); window.scrollTo(0,0); };
   var ta=document.getElementById('timer-add'); if(ta) ta.onclick=function(){ openTimerModal(null); };
   app.querySelectorAll('[data-timer-edit]').forEach(function(b){ b.onclick=function(){ openTimerModal(b.dataset.timerEdit); }; });
 }
@@ -881,50 +885,56 @@ function scheduleSavePantry(){
   else { state.pantry = pantry; FH.saveState(state); }
 }
 
-function viewMeals(){
+
+var mealSaveTimer = null;
+function scheduleSaveMeals(){
+  if(mealSaveTimer) clearTimeout(mealSaveTimer);
+  mealSaveTimer = setTimeout(function(){
+    mealSaveTimer = null;
+    if(!state) return;
+    var meals = FH.normalizeMeals(state.meals);
+    if(live){ FB.saveMeals(meals).catch(liveFail); }
+    else { state.meals = meals; FH.saveState(state); }
+  }, 500);
+}
+function scheduleSavePantry(){
+  var pantry = FH.normalizePantry(state.pantry);
+  if(live){ FB.savePantry(pantry).catch(liveFail); }
+  else { state.pantry = pantry; FH.saveState(state); }
+}
+function hubListPage(title, sub, listName, placeholder){
+  var list = (state.hub && Array.isArray(state.hub[listName])) ? state.hub[listName] : [];
+  app.innerHTML = '<h1>'+esc(title)+'</h1><p class="sub">'+esc(sub)+'</p>'+
+    '<div class="card">'+
+    (list.length ? list.map(function(item,i){
+      return '<div class="row" style="margin:8px 0"><div class="grow title">'+esc(item)+'</div>'+
+        '<button class="btn btn-soft btn-sm" data-list-del="'+i+'">Done</button></div>';
+    }).join('') : '<div class="meta">Nothing on the list.</div>')+
+    '<div class="row" style="margin-top:10px"><input id="list-add" placeholder="'+esc(placeholder)+'" style="margin:0">'+
+    '<button class="btn btn-soft btn-sm" id="list-add-btn">Add</button></div></div>';
+  app.querySelectorAll('[data-list-del]').forEach(function(btn){
+    btn.onclick=function(){ var i=Number(btn.getAttribute('data-list-del')); updateHub(function(h){ if(Array.isArray(h[listName])) h[listName].splice(i,1); }); };
+  });
+  document.getElementById('list-add-btn').onclick=function(){ var inp=document.getElementById('list-add'); var v=inp?inp.value.trim():''; if(!v) return; updateHub(function(h){ if(!Array.isArray(h[listName])) h[listName]=[]; h[listName].push(v); }); };
+  document.getElementById('list-add').onkeydown=function(e){ if(e.key==='Enter'){ e.preventDefault(); document.getElementById('list-add-btn').click(); } };
+}
+
+function viewShopping(){
+  hubListPage('Shopping List', 'Grocery/shopping items. This list is separate from the To-Do list.', 'shopping', 'Add shopping item...');
+}
+function viewTodo(){
+  hubListPage('To-Do List', 'Family to-do items. This list is separate from the Shopping list.', 'todo', 'Add to-do item...');
+}
+
+function viewPantry(){
   var today = FH.ymdLocal(new Date());
-  if(!state.meals) state.meals = {days:{}};
   if(!Array.isArray(state.pantry)) state.pantry = [];
-  var start = viewMeals._start || today;
-  var showDays = viewMeals._showDays || 14;
-  var days = FH.mealDays(start, 60);
-  var visible = days.slice(0, showDays);
   var pantry = FH.normalizePantry(state.pantry).slice().sort(function(a,b){
     var ea=a.expiresOn||'9999-99-99', eb=b.expiresOn||'9999-99-99';
     if(ea!==eb) return ea<eb?-1:1;
     return (a.name||'').localeCompare(b.name||'');
   });
-  var shopping = (state.hub && state.hub.shopping) || [];
-
-  function mealCard(ymd){
-    var d = new Date(Number(ymd.slice(0,4)), Number(ymd.slice(5,7))-1, Number(ymd.slice(8,10)));
-    var label = d.toLocaleDateString(undefined,{weekday:'short', month:'short', day:'numeric'});
-    var m = (state.meals.days && state.meals.days[ymd]) || FH.emptyMealDay();
-    var isToday = ymd===today;
-    return '<div class="card" style="'+(isToday?'border:2px solid var(--gold);':'')+'">'+
-      '<div class="row"><div class="grow"><div class="title">'+esc(label)+(isToday?' <span class="pill">Today</span>':'')+'</div>'+
-      '<div class="meta">'+esc(ymd)+'</div></div></div>'+
-      '<label>Breakfast</label><input data-meal="'+esc(ymd)+'" data-meal-field="breakfast" value="'+esc(m.breakfast||'')+'" placeholder="Breakfast">'+
-      '<label>Lunch</label><input data-meal="'+esc(ymd)+'" data-meal-field="lunch" value="'+esc(m.lunch||'')+'" placeholder="Lunch">'+
-      '<label>Dinner</label><input data-meal="'+esc(ymd)+'" data-meal-field="dinner" value="'+esc(m.dinner||'')+'" placeholder="Dinner">'+
-      '<label>Snack / notes</label><input data-meal="'+esc(ymd)+'" data-meal-field="snack" value="'+esc(m.snack||'')+'" placeholder="Snack">'+
-      '<label>Note</label><input data-meal="'+esc(ymd)+'" data-meal-field="note" value="'+esc(m.note||'')+'" placeholder="Notes for the day">'+
-      '</div>';
-  }
-
-  app.innerHTML = '<h1>Meals & Pantry</h1><p class="sub">Plan meals day by day, track pantry expiration dates, and manage the shopping list.</p>'+
-    '<div class="row" style="margin:8px 0;flex-wrap:wrap">'+
-      '<button class="btn btn-soft btn-sm" id="meals-prev">← Earlier</button>'+
-      '<button class="btn btn-soft btn-sm" id="meals-today">Today</button>'+
-      '<button class="btn btn-soft btn-sm" id="meals-next">Later →</button>'+
-      '<button class="btn btn-soft btn-sm" id="meals-more">Show more days</button>'+
-    '</div>'+
-    '<h2>Meal planner (60 days)</h2>'+
-    '<div class="meta" style="margin-bottom:8px">Showing '+visible.length+' of 60 days starting '+esc(start)+'. Changes save automatically.</div>'+
-    visible.map(mealCard).join('')+
-    (showDays < 60 ? '<button class="btn btn-soft" id="meals-more2">Show more days</button>' : '')+
-
-    '<h2>Pantry inventory</h2>'+
+  app.innerHTML = '<h1>Pantry</h1><p class="sub">Track pantry inventory and expiration dates.</p>'+
     '<div class="card"><div class="title">Add pantry item</div>'+
       '<label>Item name</label><input id="pantry-name" placeholder="Milk, rice, chicken...">'+
       '<div class="grid2"><div><label>Quantity</label><input id="pantry-qty" placeholder="2 boxes"></div>'+
@@ -940,36 +950,8 @@ function viewMeals(){
         '<div class="meta">'+(p.qty?esc(p.qty)+' · ':'')+(p.category?esc(p.category)+' · ':'')+(p.expiresOn?'Expires '+esc(p.expiresOn):'No expiration date')+'</div></div>'+badge+'</div>'+
         '<div class="chips"><button class="btn btn-soft btn-sm" data-pantry-edit="'+esc(p.id)+'">Edit</button>'+
         '<button class="btn btn-soft btn-sm" data-pantry-del="'+esc(p.id)+'">Delete</button></div></div>';
-    }).join('') : '<div class="card"><div class="meta">No pantry items yet.</div></div>')+
+    }).join('') : '<div class="card"><div class="meta">No pantry items yet.</div></div>');
 
-    '<h2>Shopping / to-do list</h2><div class="card">'+
-    (shopping.length ? shopping.map(function(item,i){
-      return '<div class="row" style="margin:8px 0"><div class="grow title">'+esc(item)+'</div>'+
-        '<button class="btn btn-soft btn-sm" data-shop-del="'+i+'">Done</button></div>';
-    }).join('') : '<div class="meta">Nothing on the list.</div>')+
-    '<div class="row" style="margin-top:10px"><input id="shop-add" placeholder="Add item..." style="margin:0">'+
-    '<button class="btn btn-soft btn-sm" id="shop-add-btn">Add</button></div></div>';
-
-  // meal handlers
-  app.querySelectorAll('[data-meal]').forEach(function(inp){
-    inp.addEventListener('input', function(){
-      var ymd = inp.getAttribute('data-meal');
-      var field = inp.getAttribute('data-meal-field');
-      if(!ymd || !field) return;
-      if(!state.meals || !state.meals.days) state.meals = {days:{}};
-      var cur = state.meals.days[ymd] || FH.emptyMealDay();
-      cur[field] = inp.value;
-      FH.setMealDay(state, ymd, cur);
-      scheduleSaveMeals();
-    });
-  });
-  document.getElementById('meals-prev').onclick=function(){ viewMeals._start = FH.addDaysYmd(start, -14); render(); };
-  document.getElementById('meals-next').onclick=function(){ viewMeals._start = FH.addDaysYmd(start, 14); render(); };
-  document.getElementById('meals-today').onclick=function(){ viewMeals._start = today; viewMeals._showDays = 14; render(); };
-  document.getElementById('meals-more').onclick=function(){ viewMeals._showDays = Math.min(60, showDays + 14); render(); };
-  var more2=document.getElementById('meals-more2'); if(more2) more2.onclick=function(){ viewMeals._showDays = Math.min(60, showDays + 14); render(); };
-
-  // pantry handlers
   document.getElementById('pantry-add').onclick=function(){
     var name=document.getElementById('pantry-name').value;
     var qty=document.getElementById('pantry-qty').value;
@@ -987,8 +969,7 @@ function viewMeals(){
       if(!confirm('Delete this pantry item?')) return;
       var r = FH.deletePantryItem(state, id);
       if(!r.ok){ toast(r.error); return; }
-      scheduleSavePantry();
-      render();
+      scheduleSavePantry(); render();
     };
   });
   app.querySelectorAll('[data-pantry-edit]').forEach(function(btn){
@@ -999,20 +980,71 @@ function viewMeals(){
       modal = { kind:'pantry', id:id }; render();
     };
   });
-
-  // shopping handlers
-  app.querySelectorAll('[data-shop-del]').forEach(function(btn){
-    btn.onclick=function(){
-      var i = Number(btn.getAttribute('data-shop-del'));
-      updateHub(function(h){ if(Array.isArray(h.shopping)) h.shopping.splice(i,1); });
-    };
-  });
-  document.getElementById('shop-add-btn').onclick=function(){
-    var inp=document.getElementById('shop-add'); var v=inp?inp.value.trim():''; if(!v) return;
-    updateHub(function(h){ if(!Array.isArray(h.shopping)) h.shopping=[]; h.shopping.push(v); });
-  };
-  document.getElementById('shop-add').onkeydown=function(e){ if(e.key==='Enter'){ e.preventDefault(); document.getElementById('shop-add-btn').click(); } };
 }
+
+function viewMeals(){
+  var today = FH.ymdLocal(new Date());
+  if(!state.meals) state.meals = {days:{}};
+  var start = viewMeals._start || today;
+  var showDays = viewMeals._showDays || 14;
+  var days = FH.mealDays(start, 60);
+  var visible = days.slice(0, showDays);
+
+  function mealCard(ymd){
+    var d = new Date(Number(ymd.slice(0,4)), Number(ymd.slice(5,7))-1, Number(ymd.slice(8,10)));
+    var label = d.toLocaleDateString(undefined,{weekday:'short', month:'short', day:'numeric'});
+    var m = (state.meals.days && state.meals.days[ymd]) || FH.emptyMealDay();
+    var isToday = ymd===today;
+    return '<div class="card" style="'+(isToday?'border:2px solid var(--gold);':'')+'">'+
+      '<div class="row"><div class="grow"><div class="title">'+esc(label)+(isToday?' <span class="pill">Today</span>':'')+'</div>'+
+      '<div class="meta">'+esc(ymd)+'</div></div></div>'+
+      '<label>Breakfast</label><input data-meal="'+esc(ymd)+'" data-meal-field="breakfast" value="'+esc(m.breakfast||'')+'" placeholder="Breakfast">'+
+      '<label>Lunch</label><input data-meal="'+esc(ymd)+'" data-meal-field="lunch" value="'+esc(m.lunch||'')+'" placeholder="Lunch">'+
+      '<label>Dinner</label><input data-meal="'+esc(ymd)+'" data-meal-field="dinner" value="'+esc(m.dinner||'')+'" placeholder="Dinner">'+
+      '<label>Snack / notes</label><input data-meal="'+esc(ymd)+'" data-meal-field="snack" value="'+esc(m.snack||'')+'" placeholder="Snack">'+
+      '<label>Note</label><input data-meal="'+esc(ymd)+'" data-meal-field="note" value="'+esc(m.note||'')+'" placeholder="Notes for the day">'+
+      '</div>';
+  }
+
+  app.innerHTML = '<h1>Meal Planner</h1><p class="sub">Plan meals day by day. Pantry and shopping/to-do lists are on their own pages.</p>'+
+    '<div class="row" style="margin:8px 0;flex-wrap:wrap">'+
+      '<button class="btn btn-soft btn-sm" id="meals-goto-pantry">🥫 Pantry</button>'+
+      '<button class="btn btn-soft btn-sm" id="meals-goto-shopping">🛒 Shopping list</button>'+
+      '<button class="btn btn-soft btn-sm" id="meals-goto-todo">✅ To-do list</button>'+
+    '</div>'+
+    '<div class="row" style="margin:8px 0;flex-wrap:wrap">'+
+      '<button class="btn btn-soft btn-sm" id="meals-prev">← Earlier</button>'+
+      '<button class="btn btn-soft btn-sm" id="meals-today">Today</button>'+
+      '<button class="btn btn-soft btn-sm" id="meals-next">Later →</button>'+
+      '<button class="btn btn-soft btn-sm" id="meals-more">Show more days</button>'+
+    '</div>'+
+    '<h2>Meal planner (60 days)</h2>'+
+    '<div class="meta" style="margin-bottom:8px">Showing '+visible.length+' of 60 days starting '+esc(start)+'. Changes save automatically.</div>'+
+    visible.map(mealCard).join('')+
+    (showDays < 60 ? '<button class="btn btn-soft" id="meals-more2">Show more days</button>' : '');
+
+  app.querySelectorAll('[data-meal]').forEach(function(inp){
+    inp.addEventListener('input', function(){
+      var ymd = inp.getAttribute('data-meal');
+      var field = inp.getAttribute('data-meal-field');
+      if(!ymd || !field) return;
+      if(!state.meals || !state.meals.days) state.meals = {days:{}};
+      var cur = state.meals.days[ymd] || FH.emptyMealDay();
+      cur[field] = inp.value;
+      FH.setMealDay(state, ymd, cur);
+      scheduleSaveMeals();
+    });
+  });
+  document.getElementById('meals-prev').onclick=function(){ viewMeals._start = FH.addDaysYmd(start, -14); render(); };
+  document.getElementById('meals-next').onclick=function(){ viewMeals._start = FH.addDaysYmd(start, 14); render(); };
+  document.getElementById('meals-today').onclick=function(){ viewMeals._start = today; viewMeals._showDays = 14; render(); };
+  document.getElementById('meals-more').onclick=function(){ viewMeals._showDays = Math.min(60, showDays + 14); render(); };
+  var more2=document.getElementById('meals-more2'); if(more2) more2.onclick=function(){ viewMeals._showDays = Math.min(60, showDays + 14); render(); };
+  document.getElementById('meals-goto-pantry').onclick=function(){ tab='pantry'; render(); window.scrollTo(0,0); };
+  document.getElementById('meals-goto-shopping').onclick=function(){ tab='shopping'; render(); window.scrollTo(0,0); };
+  document.getElementById('meals-goto-todo').onclick=function(){ tab='todo'; render(); window.scrollTo(0,0); };
+}
+
 function viewTv(){
   var G=window.FamilyHubGrid;
   var pages=state.hub.pages;
@@ -1084,7 +1116,12 @@ function viewTv(){
    (state.hub.shopping||[]).map(function(s,i){return '<div class="row"><div class="grow title">'+esc(s)+'</div>'+
      '<button class="btn btn-soft btn-sm" data-shop-del="'+i+'">Done</button></div>';}).join('')+
    '<label>Add item</label><input id="shop-add" placeholder="Bread">'+
-   '<button class="btn btn-soft" id="shop-btn">Add</button></div>';
+   '<button class="btn btn-soft" id="shop-btn">Add</button></div>'+
+   '<h2>To-Do list (shows on TV)</h2><div class="card">'+
+   ((state.hub.todo||[]).length ? (state.hub.todo||[]).map(function(s,i){return '<div class="row"><div class="grow title">'+esc(s)+'</div>'+
+     '<button class="btn btn-soft btn-sm" data-todo-del="'+i+'">Done</button></div>';}).join('') : '<div class="meta">Nothing on the to-do list.</div>')+
+   '<label>Add to-do item</label><input id="todo-add" placeholder="Take out trash">'+
+   '<button class="btn btn-soft" id="todo-btn">Add</button></div>';
   app.querySelectorAll('[data-show]').forEach(function(b){ b.onclick=function(){
     tvEditPage=null; tvSelected=null;
     updateHub(function(h){ h.currentPageId=b.dataset.show; },'Showing on TV'); }; });
@@ -1162,6 +1199,11 @@ function viewTv(){
   document.getElementById('shop-btn').onclick=function(){
     var v=document.getElementById('shop-add').value.trim(); if(!v)return;
     updateHub(function(h){h.shopping.push(v);}); };
+  app.querySelectorAll('[data-todo-del]').forEach(function(b){ b.onclick=function(){
+    var i=Number(b.dataset.todoDel);
+    updateHub(function(h){ if(Array.isArray(h.todo)) h.todo.splice(i,1); }); }; });
+  var tdb=document.getElementById('todo-btn');
+  if(tdb) tdb.onclick=function(){ var v=document.getElementById('todo-add').value.trim(); if(!v)return; updateHub(function(h){ if(!Array.isArray(h.todo)) h.todo=[]; h.todo.push(v); }); };
   var ws=document.getElementById('tv-weather-save');
   if(ws) ws.onclick=function(){
     var label=document.getElementById('tv-weather-label').value.trim().slice(0,60);

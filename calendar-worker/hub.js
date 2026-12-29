@@ -42,7 +42,7 @@ export const DEFAULT_SNAPSHOT = {
   chores: ['Brush teeth before bed', 'Dishes', 'Shower', 'Clean Litter (waiting to rate)', 'Clean your room'],
   claraStars: 37,
   shopping: ['Milk', 'Eggs', 'Cat litter'],
-  todo: ['Milk', 'Eggs', 'Cat litter'],
+  todo: [],
   weather: { label: '', lat: null, lon: null, units: 'fahrenheit' },
   timers: [],
   photos: [],
@@ -321,7 +321,7 @@ export function sanitizeHubSnapshot(raw) {
     chores: src.chores === undefined ? d.chores.slice() : strList(src.chores, 40, 160),
     claraStars: src.claraStars === undefined ? d.claraStars : intNum(src.claraStars, 0, 0, 1000000),
     shopping: src.shopping === undefined ? d.shopping.slice() : strList(src.shopping, 60, 160),
-    todo: src.todo === undefined ? (src.shopping === undefined ? d.todo.slice() : strList(src.shopping, 60, 160)) : strList(src.todo, 60, 160),
+    todo: src.todo === undefined ? d.todo.slice() : strList(src.todo, 60, 160),
     weather: (function(w){
       w = isObj(w) ? w : {};
       const lat = num(w.lat, null, -90, 90);

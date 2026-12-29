@@ -213,7 +213,7 @@
       chores: chores,
       claraStars: Number(state.clara && state.clara.stars) || 0,
       shopping: Array.isArray(hub.shopping) ? hub.shopping.slice() : [],
-      todo: Array.isArray(hub.shopping) ? hub.shopping.slice() : [],
+      todo: Array.isArray(hub.todo) ? hub.todo.slice() : [],
       weather: (function(w){
         w = w && typeof w==='object' ? w : {};
         var lat = Number(w.lat); var lon = Number(w.lon);

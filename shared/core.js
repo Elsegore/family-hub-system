@@ -513,6 +513,7 @@
         slideshow: { enabled:true, secondsPerPhoto:8, photos:[] },
         nightDim: { enabled:true, start:'9:00 PM', end:'7:00 AM' },
         shopping: ['Milk','Eggs','Cat litter'],
+        todo: ['Take out trash','Homework','Pack backpack'],
         weather: { label: 'Fort Worth, TX', lat: 32.7555, lon: -97.3308, units: 'fahrenheit' },
         notes: 'Back to school Jan 4'
       },
@@ -715,6 +716,7 @@
         if (!s.hub || typeof s.hub !== 'object') s.hub = seedState().hub;
         if (!s.hub.weather || typeof s.hub.weather !== 'object') s.hub.weather = { label:'Fort Worth, TX', lat:32.7555, lon:-97.3308, units:'fahrenheit' };
         if (!Array.isArray(s.hub.shopping)) s.hub.shopping = [];
+        if (!Array.isArray(s.hub.todo)) s.hub.todo = [];
         return s;
       }
     } catch (e) {}
