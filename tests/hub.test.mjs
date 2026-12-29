@@ -746,14 +746,19 @@ try {
       const fj = JSON.parse(fs.readFileSync(path.join(root, 'firebase.json'), 'utf8'));
       return fj.firestore && fj.firestore.rules === 'firebase/firestore.rules';
     })());
-  check('permissions: shells show foreground alerts and declare notification + foreground location (no background location)',
+  check('permissions: shells show foreground alerts and declare notification + location + opt-in background location service',
     [parentCap, claraCap].every(function (cap) {
       const po = cap.plugins && cap.plugins.PushNotifications && cap.plugins.PushNotifications.presentationOptions;
       return Array.isArray(po) && po.indexOf('alert') >= 0 && po.indexOf('sound') >= 0 && po.indexOf('badge') >= 0;
     }) &&
     [ntParentManifest, ntClaraManifest].every(function (man) {
       return /ACCESS_FINE_LOCATION/.test(man) && /ACCESS_COARSE_LOCATION/.test(man) &&
-        !/ACCESS_BACKGROUND_LOCATION/.test(man) &&
+        /ACCESS_BACKGROUND_LOCATION/.test(man) &&
+        /android\.permission\.FOREGROUND_SERVICE"/.test(man) &&
+        /android\.permission\.FOREGROUND_SERVICE_LOCATION"/.test(man) &&
+        /android:name="\.LocationSharingService"/.test(man) &&
+        /android:foregroundServiceType="location"/.test(man) &&
+        !/RECEIVE_BOOT_COMPLETED/.test(man) && !/BOOT_COMPLETED/.test(man) &&
         /com\.google\.firebase\.messaging\.default_notification_icon/.test(man) &&
         /com\.google\.firebase\.messaging\.default_notification_color/.test(man) &&
         /com\.google\.firebase\.messaging\.default_notification_channel_id/.test(man) &&
@@ -778,6 +783,9 @@ try {
     /openNotificationSettings/.test(permJs) && /openLocationSettings/.test(permJs) &&
     /openAppSettings/.test(permJs) && /locationErrorText/.test(permJs) &&
     /checkLocationPermission/.test(permJs) && /onReturn/.test(permJs) &&
+    /FamilyHubLocation/.test(permJs) && /backgroundSupported/.test(permJs) &&
+    /locationStatus/.test(permJs) && /startBackgroundLocation/.test(permJs) &&
+    /stopBackgroundLocation/.test(permJs) && /requestBackgroundLocation/.test(permJs) &&
     /checkPermissions/.test(ntNotifyJs) && /requestPermission/.test(ntNotifyJs) &&
     /statusText/.test(ntNotifyJs) && /registrationError/.test(ntNotifyJs) &&
     /'permissions\.js'/.test(mpBuildWww) &&
@@ -792,6 +800,44 @@ try {
     /loc-share-start/.test(ntClaraJs) && /loc-open-settings/.test(ntClaraJs) && /loc-perm/.test(ntClaraJs) &&
     /locStatus/.test(ntParentJs) && /locStatus/.test(ntClaraJs) &&
     /locationErrorText/.test(ntParentJs) && /locationErrorText/.test(ntClaraJs));
+  check('background location: native foreground service + plugin registered in both shells (app-private refresh token, Stop action)',
+    [['parent-app', 'parent'], ['clara-app', 'clara']].every(function (pair) {
+      const base = path.join(root, pair[0], 'android', 'app', 'src', 'main', 'java', 'com', 'mcvay', 'familyhub', pair[1]);
+      const main = fs.readFileSync(path.join(base, 'MainActivity.java'), 'utf8');
+      const plug = fs.readFileSync(path.join(base, 'FamilyHubLocationPlugin.java'), 'utf8');
+      const svc = fs.readFileSync(path.join(base, 'LocationSharingService.java'), 'utf8');
+      return new RegExp('^package com\\.mcvay\\.familyhub\\.' + pair[1] + ';').test(plug) &&
+        new RegExp('^package com\\.mcvay\\.familyhub\\.' + pair[1] + ';').test(svc) &&
+        /registerPlugin\(FamilyHubLocationPlugin\.class\)/.test(main) &&
+        /@CapacitorPlugin\([\s\S]*name = "FamilyHubLocation"/.test(plug) &&
+        /public void start\(/.test(plug) && /public void stop\(/.test(plug) &&
+        /public void getStatus\(/.test(plug) && /public void requestBackgroundLocation\(/.test(plug) &&
+        /ACTION_APPLICATION_DETAILS_SETTINGS/.test(plug) &&
+        /ACCESS_BACKGROUND_LOCATION/.test(plug) && /backgroundLocation/.test(plug) &&
+        /class LocationSharingService extends Service/.test(svc) &&
+        /startForeground\(/.test(svc) && /FOREGROUND_SERVICE_TYPE_LOCATION/.test(svc) &&
+        /family_hub_location/.test(svc) && /Stop sharing/.test(svc) &&
+        /securetoken\.googleapis\.com/.test(svc) && /documents:commit/.test(svc) &&
+        /LocationManager/.test(svc) && /INTERVAL_MS = 5L/.test(svc) && /START_STICKY/.test(svc) &&
+        /getSharedPreferences\(PREFS/.test(svc) && /K_REFRESH_TOKEN/.test(svc) &&
+        /"sharing"/.test(svc) && /booleanValue/.test(svc) &&
+        /fields\.put\("lat"/.test(svc) && /fields\.put\("lon"/.test(svc) &&
+        /fields\.put\("accuracy"/.test(svc) && /fields\.put\("updatedAt"/.test(svc) &&
+        /fields\.put\("name"/.test(svc) && /fields\.put\("role"/.test(svc) &&
+        !/fields\.put\("refreshToken"/.test(svc) &&
+        !/fields\.put\("idToken"/.test(svc);
+    }));
+  check('background location: opt-in flow + background status UI wired in parent + Clara (no auto-start)',
+    [ntParentJs, ntClaraJs].every(function (js) {
+      return /loc-bg-enable/.test(js) && /loc-bg-status/.test(js) &&
+        /Enable background/.test(js) && /Allow all the time/.test(js) &&
+        /backgroundSupported/.test(js) && /startBackgroundLocation/.test(js) &&
+        /stopBackgroundLocation/.test(js) && /locationStatus/.test(js) &&
+        /requestBackgroundLocation/.test(js) && /nativeLocationConfig/.test(js) &&
+        /fh_loc_share/.test(js) && /fh_loc_bg/.test(js) &&
+        /function restoreLocationSharing/.test(js) && /function enableBackgroundLocation/.test(js) &&
+        /function startBackgroundFlow/.test(js) && /function syncNativeLocationStatus/.test(js);
+    }));
 
   function walk(dir) {
     let out = [];

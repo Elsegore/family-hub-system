@@ -120,7 +120,7 @@ function makeMockFirebase(store){
         const err = new Error('bad creds'); err.code = 'auth/invalid-credential';
         return Promise.reject(err);
       }
-      current = { uid: uid, email: email };
+      current = { uid: uid, email: email, stsTokenManager: { refreshToken: 'rt-' + uid } };
       setTimeout(function(){ if (authCb) authCb(current); }, 0);
       return Promise.resolve({ user: current });
     },
@@ -384,6 +384,29 @@ async function openApp(store, email, label){
   await assert.rejects(tv.api.createSubmission({ id:'s', choreId:'dishes', title:'Dishes', maxStars:5 }), /Only Clara/);
   await assert.rejects(tv.api.approveSubmission('sub-test-1', 5), /Only a parent/);
   await assert.rejects(tv.api.publishTvSnapshot(tvSnap), /Only a parent/);
+
+  // ---- opt-in phone locations: live listener, role limits, native config ----
+  const cfgTj = tj.api.nativeLocationConfig();
+  assert.ok(cfgTj && cfgTj.familyId === 'fam' && cfgTj.projectId === 'proj' && cfgTj.apiKey === 'key' &&
+    cfgTj.uid === 'uid-tj' && cfgTj.role === 'parent' && cfgTj.name === 'Dad (TJ)' && cfgTj.refreshToken === 'rt-uid-tj');
+  const cfgClara = clara.api.nativeLocationConfig();
+  assert.ok(cfgClara && cfgClara.uid === 'uid-clara' && cfgClara.role === 'kid' && cfgClara.refreshToken === 'rt-uid-clara');
+  assert.strictEqual(tv.api.nativeLocationConfig(), null);
+  await tj.api.saveLocation({ lat: 41.85, lon: -87.65, accuracy: 12, sharing: true });
+  await waitFor(function(){ return tj.state.locations.some(function(l){ return l.uid === 'uid-tj' && l.sharing === true; }); }, 'TJ location in state');
+  await waitFor(function(){ return clara.state.locations.some(function(l){ return l.uid === 'uid-tj' && l.lat === 41.85; }); }, 'Clara sees TJ location');
+  const locDoc = store.data.get('families/fam/locations/uid-tj');
+  assert.strictEqual(locDoc.name, 'Dad (TJ)');
+  assert.strictEqual(locDoc.role, 'parent');
+  assert.strictEqual(locDoc.sharing, true);
+  assert.ok(typeof locDoc.updatedAt === 'number' && locDoc.lat === 41.85 && locDoc.lon === -87.65 && locDoc.accuracy === 12);
+  assert.ok(JSON.stringify(locDoc).indexOf('rt-uid-tj') === -1, 'refresh token never written to Firestore');
+  await clara.api.saveLocation({ lat: 41.9, lon: -87.6, accuracy: 20 });
+  await waitFor(function(){ return tj.state.locations.some(function(l){ return l.uid === 'uid-clara' && l.role === 'kid'; }); }, 'Clara location sync');
+  await assert.rejects(tv.api.saveLocation({ lat: 1, lon: 2 }), /Only parent and kid/);
+  await assert.rejects(mom.api.saveLocation({ lat: NaN, lon: 1 }), /Invalid location/);
+  await clara.api.clearLocation();
+  await waitFor(function(){ return tj.state.locations.some(function(l){ return l.uid === 'uid-clara' && l.sharing === false; }); }, 'Clara clear sharing false');
 
   // ---- parents can edit chores/rewards and hub/theme persisted in store ----
   await mom.api.saveChore({ id:'chore-new', title:'Feed the cat', icon:'⭐', stars:3,

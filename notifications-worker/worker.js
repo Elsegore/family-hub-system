@@ -15,7 +15,9 @@
        parent: choreApproved, choreSentBack, rewardApproved, test
 
    scheduled() (cron every 5 min via wrangler [triggers])
-     Flushes quiet-hours + digest queues and sends due chore reminders.
+     Flushes quiet-hours + digest queues, sends due chore reminders, and
+     mirrors live phone locations (families/{id}/locations) into the public
+     state/tv snapshot so the Roku map stays fresh while phone apps are closed.
 
    Env vars:    FIREBASE_PROJECT_ID, FIREBASE_API_KEY, FAMILY_ID, DEFAULT_TZ
    Env secret:  FIREBASE_SERVICE_ACCOUNT  (service account JSON key, never commit)
@@ -520,10 +522,82 @@ async function handleNotify(request, env, fetchImpl) {
   return jsonResponse({ ok: true, sent: res.sent, failed: res.failed, pruned: res.pruned });
 }
 
-/* ---------------- scheduled(): digests, quiet flush, chore reminders ---------------- */
+/* ---------------- scheduled(): digests, quiet flush, chore reminders, live locations ---------------- */
 function sameLocalDate(ms, tz, date) {
   if (!ms) return false;
   try { return zonedParts(new Date(Number(ms)), tz).date === date; } catch (e) { return false; }
+}
+
+/* TV-safe live locations: mirrors shared/hub-json.js (no uid/role/secrets). */
+function locationSnapshot(locations, nowMs) {
+  const now = nowMs == null ? Date.now() : Number(nowMs);
+  const out = { locations: [], locationMarkers: [], locationMapUrl: '' };
+  try {
+    const locs = Array.isArray(locations) ? locations : [];
+    locs.forEach(function (loc) {
+      if (!loc || typeof loc !== 'object') return;
+      if (loc.sharing === false) return;
+      const lat = Number(loc.lat), lon = Number(loc.lon);
+      if (!isFinite(lat) || !isFinite(lon)) return;
+      if (lat < -90 || lat > 90 || lon < -180 || lon > 180) return;
+      const name = str(loc.name, 40) || 'Family';
+      const updatedAt = Number(loc.updatedAt || 0);
+      const ageMin = updatedAt ? Math.max(0, Math.round((now - updatedAt) / 60000)) : null;
+      const ageLabel = ageMin == null ? '' : (ageMin < 1 ? 'just now' : (ageMin < 60 ? ageMin + ' min ago' : (Math.round(ageMin / 60) + ' hr ago')));
+      out.locations.push(name + (ageLabel ? ' — ' + ageLabel : '') + ' (' + lat.toFixed(4) + ', ' + lon.toFixed(4) + ')');
+      out.locationMarkers.push({ name: name, lat: lat, lon: lon, updatedAt: updatedAt || 0, ageLabel: ageLabel });
+    });
+    if (out.locationMarkers.length) {
+      const centerLat = out.locationMarkers.reduce(function (a, m) { return a + m.lat; }, 0) / out.locationMarkers.length;
+      const centerLon = out.locationMarkers.reduce(function (a, m) { return a + m.lon; }, 0) / out.locationMarkers.length;
+      const colors = ['ol-marker-blue', 'ol-marker-red', 'ol-marker-green', 'ol-marker-gold'];
+      const markers = out.locationMarkers.map(function (m, i) {
+        return m.lat.toFixed(5) + ',' + m.lon.toFixed(5) + ',' + colors[i % colors.length];
+      }).join('|');
+      out.locationMapUrl = 'https://staticmap.openstreetmap.de/staticmap.php?center=' + centerLat.toFixed(5) + ',' + centerLon.toFixed(5) +
+        '&zoom=12&size=640x360&maptype=mapnik&markers=' + encodeURIComponent(markers);
+    }
+  } catch (e) {
+    out.locations = [];
+    out.locationMarkers = [];
+    out.locationMapUrl = '';
+  }
+  out.locationMarkers = out.locationMarkers.slice(0, 10);
+  return out;
+}
+
+async function syncLiveLocations(env, accessToken, fetchImpl, nowMs, preloadedLocations) {
+  let locs = preloadedLocations;
+  if (!Array.isArray(locs)) {
+    try { locs = await fsList(env, accessToken, 'families/' + env.FAMILY_ID + '/locations', fetchImpl); }
+    catch (e) { return { ok: false, error: 'locations', count: 0 }; }
+  }
+  const live = locationSnapshot(locs, nowMs);
+  const tvPath = 'families/' + env.FAMILY_ID + '/state/tv';
+  let tvDoc;
+  try { tvDoc = await fsGet(env, accessToken, tvPath, fetchImpl); }
+  catch (e) { return { ok: false, error: 'tv-read', count: live.locationMarkers.length }; }
+  if (!tvDoc || typeof tvDoc.json !== 'string' || !tvDoc.json) {
+    return { ok: true, skipped: 'no-tv', count: live.locationMarkers.length };
+  }
+  let snap;
+  try { snap = JSON.parse(tvDoc.json); } catch (e) { return { ok: false, error: 'tv-json', count: live.locationMarkers.length }; }
+  if (!snap || typeof snap !== 'object') return { ok: false, error: 'tv-json', count: live.locationMarkers.length };
+  const before = JSON.stringify([snap.locations, snap.locationMarkers, snap.locationMapUrl]);
+  snap.locations = live.locations;
+  snap.locationMarkers = live.locationMarkers;
+  snap.locationMapUrl = live.locationMapUrl;
+  const after = JSON.stringify([snap.locations, snap.locationMarkers, snap.locationMapUrl]);
+  if (before === after) return { ok: true, updated: false, count: live.locationMarkers.length };
+  const out = Object.assign({}, tvDoc, {
+    json: JSON.stringify(snap),
+    updatedAt: nowMs == null ? Date.now() : Number(nowMs),
+    version: tvDoc.version || 1
+  });
+  delete out.id;
+  try { await fsSet(env, accessToken, tvPath, out, fetchImpl); }
+  catch (e) { return { ok: false, error: 'tv-write', count: live.locationMarkers.length }; }
+  return { ok: true, updated: true, count: live.locationMarkers.length };
 }
 
 async function handleCron(env, fetchImpl, nowMs) {
@@ -628,6 +702,15 @@ async function handleCron(env, fetchImpl, nowMs) {
     if (meta.items.length > 200) meta.items = meta.items.slice(-200);
     try { await saveMeta(env, accessToken, meta, doFetch); } catch (e) {}
   }
+
+  // 4) Live phone locations -> public state/tv snapshot for the Roku map.
+  let locSync;
+  try { locSync = await syncLiveLocations(env, accessToken, doFetch, now.getTime()); }
+  catch (e) { locSync = { ok: false, error: 'locations' }; }
+  summary.locations = locSync.count || 0;
+  summary.tvUpdated = !!locSync.updated;
+  if (locSync.skipped) summary.tvSkipped = locSync.skipped;
+  if (locSync.error) summary.tvError = locSync.error;
   return summary;
 }
 
@@ -655,5 +738,6 @@ export default {
 export {
   route, handleNotify, handleCron, messageFor, normalizeSettings, zonedParts,
   inQuiet, parseDueMinutes, minutesOf, deliver, getAccessToken, resetTokenCache,
-  toFsValue, fromFsValue, toFsFields, fromFsDoc, verifyFirebaseUser
+  toFsValue, fromFsValue, toFsFields, fromFsDoc, verifyFirebaseUser,
+  locationSnapshot, syncLiveLocations
 };

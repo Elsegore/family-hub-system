@@ -143,14 +143,43 @@ function renderLiveGate(){
 }
 var notifyStarted=false;
 var locShareTimer=null; var locSharing=false, locBusy=false, locStatus='off', locMsg='', locPermission='unknown';
+var locBg={supported:false, running:false, foregroundPermission:false, backgroundPermission:false, notificationPermission:false, lastUpdate:0, lastError:'', userStopped:false, pendingClear:false};
+var locBgRunning=false, locBgBusy=false;
+function locBgSupported(){
+  var P=window.FamilyHubPermissions;
+  return !!(P && P.backgroundSupported && P.backgroundSupported());
+}
+function fmtLocAge(ms){
+  if(!ms) return '';
+  var min=Math.max(0, Math.round((Date.now()-ms)/60000));
+  if(min<1) return 'just now';
+  if(min<60) return min+' min ago';
+  return Math.round(min/60)+' hr ago';
+}
 function locHelpText(){
-  return 'Opt-in. Shares this phone\'s location for the family TV map while the app is open. Updates every 5 minutes.';
+  return 'Opt-in. Shares this phone\'s location for the family TV map. '+
+    'While app is open it updates every 5 minutes. Tap Enable background and allow "All the time" so it keeps updating after you close or swipe away the app. '+
+    'Android shows a persistent notification with a Stop sharing button; force-stopping the app or restarting the phone stops sharing.';
+}
+function locBgLabel(){
+  if(!locBgSupported()) return 'Not available on this app version - updates while the app is open only';
+  if(locBgRunning){
+    var extra = locBg.lastError ? (' - last sync issue: '+locBg.lastError) : (locBg.lastUpdate ? (' - updated '+fmtLocAge(locBg.lastUpdate)) : ' - waiting for first update');
+    return 'ON - updates while the app is closed'+extra;
+  }
+  if(locSharing){
+    if(!locBg.backgroundPermission) return 'OFF - allow "All the time" to keep sharing when closed';
+    return 'OFF - tap Enable background';
+  }
+  return locBg.backgroundPermission ? 'Ready when sharing starts' : 'Off - needs location permission';
 }
 function locPillText(){
   if(locSharing){
     if(locStatus==='gps-off') return 'Phone location off';
     if(locStatus==='error') return 'Sharing ON (location issue)';
     if(locStatus==='waiting' || locStatus==='asking') return 'Sharing ON (locating...)';
+    if(locBgRunning) return 'Sharing ON - Background';
+    if(locBgSupported()) return 'Sharing ON - App open only';
     return 'Sharing ON';
   }
   if(locStatus==='denied') return 'Location permission off';
@@ -168,11 +197,18 @@ function locPermLabel(){
 function applyLocPermissionDom(){
   var el=document.getElementById('loc-perm'); if(el) el.textContent=locPermLabel();
   var pill=document.getElementById('loc-pill'); if(pill) pill.textContent=locPillText();
+  var bgEl=document.getElementById('loc-bg-status'); if(bgEl) bgEl.textContent=locBgLabel();
   var msg=document.getElementById('loc-status'); if(msg) msg.textContent=locMsg || locHelpText();
   var startBtn=document.getElementById('loc-share-start');
   if(startBtn) startBtn.disabled = locSharing || locBusy;
-  var stopBtn=document.getElementById('loc-share-stop'); if(stopBtn) stopBtn.disabled = !locSharing && locStatus==='off';
-  var nowBtn=document.getElementById('loc-share-now'); if(nowBtn) nowBtn.disabled = !locSharing || locBusy;
+  var stopBtn=document.getElementById('loc-share-stop'); if(stopBtn) stopBtn.disabled = ((!locSharing && !locBgRunning && locStatus==='off') || locBgBusy);
+  var nowBtn=document.getElementById('loc-share-now'); if(nowBtn) nowBtn.disabled = ((!locSharing && !locBgRunning) || locBusy);
+  var bgBtn=document.getElementById('loc-bg-enable');
+  if(bgBtn){
+    bgBtn.style.display = (locBgSupported() && live && !locBgRunning) ? '' : 'none';
+    bgBtn.disabled = locBgBusy || !locSharing;
+    bgBtn.textContent = locBg.backgroundPermission ? 'Enable background' : 'Enable background (Allow all the time)';
+  }
 }
 function refreshLocPermission(){
   var P = window.FamilyHubPermissions;
@@ -188,11 +224,145 @@ function locationErrText(err){
   if(P && P.locationErrorText) return P.locationErrorText(err);
   return 'Could not get location. Check phone location permission and GPS.';
 }
-function clearSavedLocationShare(){ try { localStorage.removeItem('fh_loc_share'); } catch(e){} }
+function clearSavedLocationShare(){ try { localStorage.removeItem('fh_loc_share'); localStorage.removeItem('fh_loc_bg'); } catch(e){} }
+function savedLocationShareWanted(){ try { return localStorage.getItem('fh_loc_share')==='1'; } catch(e){ return false; } }
+function savedBackgroundWanted(){ try { return localStorage.getItem('fh_loc_bg')==='1'; } catch(e){ return false; } }
 function stopLocTimer(){ if(locShareTimer){ clearInterval(locShareTimer); locShareTimer=null; } }
 function startLocTimer(){
   stopLocTimer();
+  if(locBgRunning) return;
   locShareTimer = setInterval(function(){ pushLocationOnce({ silent:true }); }, 5 * 60 * 1000);
+}
+function applyNativeLocationStatus(st){
+  if(!st || (st.error && !('running' in st))) return st;
+  locBg = Object.assign({}, locBg, st);
+  if(st.running){
+    locBgRunning = true;
+    locSharing = true;
+    locPermission = 'granted';
+    locStatus = 'on';
+    try { localStorage.setItem('fh_loc_share','1'); localStorage.setItem('fh_loc_bg','1'); } catch(e){}
+    stopLocTimer();
+    locMsg = st.lastError
+      ? ('Sharing ON in the background. Last sync issue: '+st.lastError)
+      : (st.lastUpdate ? ('Sharing ON in the background. Last update '+fmtLocAge(st.lastUpdate)+'.') : 'Sharing ON in the background. Waiting for first update...');
+  } else {
+    locBgRunning = false;
+    if(st.userStopped){
+      locSharing = false; locStatus = 'off';
+      clearSavedLocationShare();
+      stopLocTimer();
+      locMsg = st.pendingClear
+        ? 'Location sharing stopped from the notification, but the TV map could not be cleared yet: '+(st.lastError||'network error')+'. Tap Stop sharing when online.'
+        : 'Location sharing stopped from the notification.';
+      if(st.pendingClear && live && FB && FB.clearLocation) FB.clearLocation().catch(function(){});
+    } else if(st.lastError && locSharing){
+      locMsg = 'Sharing while app is open. Background issue: '+st.lastError;
+    }
+  }
+  applyLocPermissionDom();
+  return st;
+}
+function syncNativeLocationStatus(){
+  var P=window.FamilyHubPermissions;
+  if(!P || !P.backgroundSupported || !P.backgroundSupported() || !P.locationStatus) return Promise.resolve(null);
+  return P.locationStatus().then(function(st){
+    applyNativeLocationStatus(st);
+    if(st && st.pendingClear && !st.running && P.stopBackgroundLocation){
+      return P.stopBackgroundLocation().then(function(st2){ return applyNativeLocationStatus(st2); });
+    }
+    return st;
+  }).catch(function(){ return null; });
+}
+function startBackgroundFlow(opts){
+  opts=opts||{};
+  var P=window.FamilyHubPermissions;
+  if(!P || !P.backgroundSupported || !P.backgroundSupported()) return Promise.resolve({started:false, reason:'unsupported'});
+  if(!live || !FB || !FB.nativeLocationConfig) return Promise.resolve({started:false, reason:'live'});
+  var cfg=FB.nativeLocationConfig();
+  if(!cfg) return Promise.resolve({started:false, reason:'config'});
+  if(locBgBusy) return Promise.resolve(null);
+  locBgBusy=true;
+  applyLocPermissionDom();
+  return P.startBackgroundLocation(cfg).then(function(res){
+    locBgBusy=false;
+    if(res) locBg = Object.assign({}, locBg, res);
+    if(res && res.started){
+      try { localStorage.setItem('fh_loc_bg','1'); localStorage.setItem('fh_loc_share','1'); } catch(e){}
+      locSharing=true;
+      locStatus='on';
+      applyNativeLocationStatus(Object.assign({}, locBg, res, {running:true}));
+      locMsg='Sharing ON in the background. Updates every 5 minutes, even when the app is closed. Android shows a notification with a Stop sharing button.';
+      if(!opts.quiet) toast('Background location sharing on');
+      if(tab==='family') render();
+      return res;
+    }
+    var reason=(res && res.reason) || 'error';
+    locBgRunning=false;
+    if(reason==='background-permission' || reason==='foreground-permission'){
+      locMsg = reason==='foreground-permission'
+        ? 'Allow location permission first, then try Enable background again.'
+        : 'Sharing while app is open. Tap Enable background and choose "Allow all the time" so it keeps updating after you close the app.';
+    } else if(reason==='start-failed'){
+      locMsg = 'Could not start background sharing: '+((res && res.error)||'Android blocked the service')+'. Sharing continues while app is open.';
+    } else if(reason==='config' || reason==='live' || reason==='role'){
+      locMsg = 'Background sharing needs a live parent or kid sign-in on this phone. Sharing continues while app is open.';
+    } else {
+      locMsg = 'Background sharing is not ready. Sharing continues while app is open.';
+    }
+    applyLocPermissionDom();
+    if(tab==='family') render();
+    return res || {started:false, reason:reason};
+  }).catch(function(err){
+    locBgBusy=false;
+    locMsg='Could not start background sharing: '+((err && err.message)||'unknown error')+'. Sharing continues while app is open.';
+    applyLocPermissionDom();
+    if(tab==='family') render();
+    return {started:false, reason:'error'};
+  });
+}
+function enableBackgroundLocation(){
+  var P=window.FamilyHubPermissions;
+  if(!locBgSupported()){ toast('Background sharing works in the installed phone app after updating to v1.2.2 or newer.'); return; }
+  if(!live){ toast('Background sharing needs the live family sign-in.'); return; }
+  if(!locSharing){ toast('Tap Start sharing first, then Enable background.'); return; }
+  if(locBgBusy) return;
+  locBgBusy=true;
+  applyLocPermissionDom();
+  P.locationStatus().then(function(st){
+    applyNativeLocationStatus(st);
+    if(st && st.backgroundPermission){
+      locBgBusy=false;
+      return startBackgroundFlow();
+    }
+    return P.requestBackgroundLocation().then(function(res){
+      locBgBusy=false;
+      if(res && res.granted) return startBackgroundFlow();
+      if(res && res.opened){
+        locMsg='In Android settings choose Permissions > Location > Allow all the time, then come back to Chore Stars. Sharing stays on while the app is open meanwhile.';
+        applyLocPermissionDom();
+        if(tab==='family') render();
+        P.onReturn(function(){
+          syncNativeLocationStatus().then(function(st2){
+            if(st2 && st2.backgroundPermission && locSharing) startBackgroundFlow();
+            else if(locSharing){
+              locMsg='Background location is still set to "While using the app". Choose "Allow all the time" to keep sharing when the app is closed.';
+              applyLocPermissionDom();
+              if(tab==='family') render();
+            }
+          });
+        });
+        return null;
+      }
+      locMsg='Background location permission was not allowed. Sharing stays on while the app is open.';
+      applyLocPermissionDom();
+      if(tab==='family') render();
+      return null;
+    });
+  }).catch(function(){
+    locBgBusy=false;
+    applyLocPermissionDom();
+  });
 }
 function saveLocationPos(pos){
   var c=pos.coords||{};
@@ -220,10 +390,13 @@ function startLocationSharing(){
     try { localStorage.setItem('fh_loc_share','1'); } catch(e){}
     saveLocationPos(pos);
     locStatus='on';
-    locMsg='Sharing ON. Updated just now - refreshes while this app is open.';
+    locMsg='Sharing ON. Updated just now.';
     startLocTimer();
-    toast('Location sharing on (updates while app is open)');
+    toast('Location sharing on');
     if(tab==='family') render();
+    if(locBgSupported() && live && FB && FB.nativeLocationConfig && FB.nativeLocationConfig()){
+      startBackgroundFlow({quiet:true});
+    }
   }, function(err){
     console.warn('location error', err);
     locBusy=false;
@@ -238,17 +411,29 @@ function startLocationSharing(){
   }, {enableHighAccuracy:true, timeout:15000, maximumAge:60000});
 }
 function stopLocationSharing(){
-  locSharing=false; locBusy=false; locStatus='off'; locMsg='';
+  locSharing=false; locBusy=false; locStatus='off'; locMsg=''; locBgRunning=false;
   clearSavedLocationShare();
   stopLocTimer();
+  var P=window.FamilyHubPermissions;
+  if(P && P.backgroundSupported && P.backgroundSupported() && P.stopBackgroundLocation){
+    P.stopBackgroundLocation().then(function(res){
+      if(res && res.clearFailed){
+        locMsg='Stopped on this phone, but the TV map could not be cleared: '+(res.error||'network error')+'. Tap Stop sharing again when online.';
+        applyLocPermissionDom();
+        if(tab==='family') render();
+      }
+      syncNativeLocationStatus();
+    }).catch(function(){});
+  }
   if(live && FB && FB.clearLocation) FB.clearLocation().catch(function(){});
+  syncNativeLocationStatus();
   toast('Location sharing off');
   if(tab==='family') render();
 }
 function pushLocationOnce(opts){
   opts=opts||{};
   if(!navigator.geolocation) return;
-  if(!locSharing){ if(!opts.silent) toast('Start sharing first'); return; }
+  if(!locSharing && !locBgRunning){ if(!opts.silent) toast('Start sharing first'); return; }
   locBusy=true;
   if(!opts.silent && tab==='family'){ locMsg='Locating...'; applyLocPermissionDom(); }
   navigator.geolocation.getCurrentPosition(function(pos){
@@ -256,7 +441,8 @@ function pushLocationOnce(opts){
     locSharing=true;
     locPermission='granted';
     locStatus='on';
-    locMsg='Sharing ON. Updated ' + new Date().toLocaleTimeString() + '.';
+    locMsg=locBgRunning ? ('Sharing ON in the background. Updated ' + new Date().toLocaleTimeString() + ' just now.')
+      : ('Sharing ON. Updated ' + new Date().toLocaleTimeString() + '.');
     saveLocationPos(pos);
     if(tab==='family') render();
     if(!opts.silent) toast('Location updated');
@@ -265,8 +451,10 @@ function pushLocationOnce(opts){
     locBusy=false;
     var txt=locationErrText(err);
     if(err && err.code===1){
-      locSharing=false; locStatus='denied'; locPermission='denied';
+      locSharing=false; locStatus='denied'; locPermission='denied'; locBgRunning=false;
       clearSavedLocationShare(); stopLocTimer();
+      var P=window.FamilyHubPermissions;
+      if(P && P.backgroundSupported && P.backgroundSupported() && P.stopBackgroundLocation) P.stopBackgroundLocation().catch(function(){});
     } else if(err && err.code===2){
       locStatus='gps-off';
     } else {
@@ -279,7 +467,39 @@ function pushLocationOnce(opts){
   }, {enableHighAccuracy:true, timeout:15000, maximumAge:60000});
 }
 function restoreLocationSharing(){
-  var on=false; try{on=localStorage.getItem('fh_loc_share')==='1';}catch(e){}
+  var on=savedLocationShareWanted();
+  var bgOn=savedBackgroundWanted();
+  var P=window.FamilyHubPermissions;
+  if(!on && !bgOn){ syncNativeLocationStatus(); return; }
+  if(locBgSupported() && P.locationStatus){
+    P.locationStatus().then(function(st){
+      applyNativeLocationStatus(st);
+      if(st && st.running){ if(tab==='family') render(); return; }
+      if(st && st.userStopped){ if(tab==='family') render(); return; }
+      if(bgOn && live && FB && FB.nativeLocationConfig && FB.nativeLocationConfig()){
+        return startBackgroundFlow({quiet:true}).then(function(res){
+          if(res && res.started){ if(tab==='family') render(); return; }
+          if(!locSharing && on){
+            locSharing=true; locStatus='waiting';
+            locMsg='Sharing while app is open. Tap Enable background and choose "Allow all the time" to keep sharing when closed.';
+            startLocTimer(); pushLocationOnce({silent:true});
+          }
+          if(tab==='family') render();
+        });
+      }
+      if(on && !locSharing){
+        locSharing=true; locStatus='waiting'; locMsg='Restoring location sharing...';
+        startLocTimer(); pushLocationOnce({silent:true});
+      }
+      if(tab==='family') render();
+    }).catch(function(){
+      if(on && !locSharing){
+        locSharing=true; locStatus='waiting'; locMsg='Restoring location sharing...';
+        startLocTimer(); pushLocationOnce({silent:true});
+      }
+    });
+    return;
+  }
   if(on && !locSharing){
     locSharing=true; locStatus='waiting'; locMsg='Restoring location sharing...';
     startLocTimer(); pushLocationOnce({silent:true});
@@ -347,6 +567,7 @@ function startLive(){
   });
 }
 function signOutNow(){
+  if(locSharing || locBgRunning) stopLocationSharing();
   tab='home';
   FB.signOut().then(function(){liveStage='signin';state=null;render();}).catch(liveFail);
 }
@@ -586,9 +807,11 @@ function viewFamily(){
   '<div class="meta">'+esc(locHelpText())+'</div>'+
   '<div class="row" style="margin-top:10px"><span class="pill" id="loc-pill">'+esc(locPillText())+'</span></div>'+
   '<div class="meta" style="margin-top:8px">Location permission: <strong id="loc-perm">'+esc(locPermLabel())+'</strong></div>'+
+  '<div class="meta" style="margin-top:6px">Background sharing: <strong id="loc-bg-status">'+esc(locBgLabel())+'</strong></div>'+
   '<div class="meta" id="loc-status" style="margin-top:6px">'+esc(locMsg || locHelpText())+'</div>'+
   '<div class="chips" style="margin-top:10px"><button class="btn '+(locSharing?'btn-soft':'btn-accent')+'" id="loc-share-start">Start sharing</button>'+
-  '<button class="btn btn-soft" id="loc-share-stop">Stop sharing</button><button class="btn btn-soft" id="loc-share-now">Update now</button>'+
+  '<button class="btn btn-soft" id="loc-share-stop">Stop sharing</button><button class="btn btn-accent" id="loc-bg-enable">Enable background</button>'+
+  '<button class="btn btn-soft" id="loc-share-now">Update now</button>'+
   '<button class="btn btn-soft" id="loc-open-settings">Location settings</button></div></div>'+
   '<div class="card"><div class="meta">Updates arrive automatically when you reopen the app.</div>'+
   '<button class="btn btn-soft btn-sm" id="check-updates" style="margin-top:10px">Check for updates</button></div>'+
@@ -632,6 +855,7 @@ function viewFamily(){
   };
   var ls=document.getElementById('loc-share-start'); if(ls) ls.onclick=startLocationSharing;
   var lx=document.getElementById('loc-share-stop'); if(lx) lx.onclick=stopLocationSharing;
+  var lb=document.getElementById('loc-bg-enable'); if(lb) lb.onclick=enableBackgroundLocation;
   var ln=document.getElementById('loc-share-now'); if(ln) ln.onclick=function(){ pushLocationOnce(); };
   var lo=document.getElementById('loc-open-settings'); if(lo) lo.onclick=function(){
     var P=window.FamilyHubPermissions;
@@ -659,6 +883,7 @@ function viewFamily(){
   };
   refreshLocPermission();
   applyLocPermissionDom();
+  syncNativeLocationStatus();
   refreshNotifyStatusDom();
 }
 loadMonsterCatalog();

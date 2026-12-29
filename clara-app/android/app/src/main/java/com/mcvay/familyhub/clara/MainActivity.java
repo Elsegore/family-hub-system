@@ -12,6 +12,7 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(FamilyHubUpdatePlugin.class);
         registerPlugin(FamilyHubPermissionsPlugin.class);
+        registerPlugin(FamilyHubLocationPlugin.class);
         super.onCreate(savedInstanceState);
         ensureNotifyChannel();
     }

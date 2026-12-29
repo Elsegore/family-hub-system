@@ -8,7 +8,8 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import {
   route, handleNotify, handleCron, messageFor, normalizeSettings, zonedParts,
-  inQuiet, parseDueMinutes, minutesOf, resetTokenCache, toFsFields, fromFsDoc
+  inQuiet, parseDueMinutes, minutesOf, resetTokenCache, toFsFields, fromFsDoc,
+  locationSnapshot
 } from '../notifications-worker/worker.js';
 
 let pass = 0, fail = 0;
@@ -354,6 +355,80 @@ resetTokenCache();
   // Next day (Monday) reminder works again; different due window no send
   const r3 = await handleCron(ENV, be.fetchMock, Date.parse('2026-12-28T13:00:00Z'));
   check('reminders: too early -> none', r3.reminders === 0 && be.calls.fcm.length === 1);
+}
+
+// ---- live phone locations -> public state/tv snapshot (cron) ----
+resetTokenCache();
+{
+  const now = Date.parse('2026-12-29T15:00:00Z');
+  const baseSnap = {
+    version: 1, generatedAt: '2026-12-29T14:00:00.000Z', currentPageId: 'main',
+    claraStars: 12, chores: ['Dishes'], theme: { accent: '0x123456FF' },
+    locations: ['Old location — 2 hr ago (1.0000, 2.0000)'],
+    locationMarkers: [{ name: 'Old', lat: 1, lon: 2, updatedAt: 1, ageLabel: '2 hr ago' }],
+    locationMapUrl: 'https://old.example/map.png'
+  };
+  const be = makeBackend({
+    'families/mcvay/state/notifications': {
+      enabled: true, events: { choreReminder: 'off' }, quietHours: { enabled: false },
+      digestTime: '18:00', timezone: 'UTC'
+    },
+    'families/mcvay/state/tv': { json: JSON.stringify(baseSnap), updatedAt: now - 3600000, version: 1 },
+    'families/mcvay/locations/uid-tj': { uid: 'uid-tj', name: 'Dad', role: 'parent', lat: 41.85, lon: -87.65, accuracy: 8, updatedAt: now - 30 * 60000, sharing: true },
+    'families/mcvay/locations/uid-clara': { uid: 'uid-clara', name: 'Clara', role: 'kid', lat: 41.9, lon: -87.6, accuracy: 20, updatedAt: now - 2 * 3600000, sharing: true },
+    'families/mcvay/locations/uid-off': { uid: 'uid-off', name: 'Hidden', role: 'parent', lat: 41.0, lon: -87.0, updatedAt: now, sharing: false },
+    'families/mcvay/locations/uid-bad': { uid: 'uid-bad', name: 'Bad', role: 'kid', lat: 999, lon: 0, updatedAt: now, sharing: true }
+  });
+  const r = await handleCron(ENV, be.fetchMock, now);
+  const tvDoc = be.docs['families/mcvay/state/tv'];
+  const snap = JSON.parse(tvDoc.json);
+  const tjLine = snap.locations.find(l => l.indexOf('Dad ') === 0);
+  const claraLine = snap.locations.find(l => l.indexOf('Clara ') === 0);
+  const tjMarker = snap.locationMarkers.find(m => m.name === 'Dad');
+  const claraMarker = snap.locationMarkers.find(m => m.name === 'Clara');
+  check('locations: cron mirrors live sharing locations into state/tv (skips stopped/invalid, TV-safe)',
+    r.ok && r.locations === 2 && r.tvUpdated === true && tvDoc.version === 1 &&
+    tvDoc.updatedAt === now && snap.currentPageId === 'main' && snap.claraStars === 12 &&
+    Array.isArray(snap.locations) && snap.locations.length === 2 &&
+    tjLine === 'Dad — 30 min ago (41.8500, -87.6500)' &&
+    claraLine === 'Clara — 2 hr ago (41.9000, -87.6000)' &&
+    snap.locationMarkers.length === 2 && tjMarker && claraMarker &&
+    tjMarker.lat === 41.85 && tjMarker.lon === -87.65 && tjMarker.ageLabel === '30 min ago' &&
+    claraMarker.lat === 41.9 && claraMarker.ageLabel === '2 hr ago' &&
+    /staticmap\.openstreetmap\.de/.test(snap.locationMapUrl) &&
+    /41\.85000,-87\.65000/.test(decodeURIComponent(snap.locationMapUrl)) &&
+    !/uid-tj|uid-clara|Hidden|999|Old location|old\.example/.test(JSON.stringify(snap)) &&
+    !/\$|dollar|starValue/i.test(tvDoc.json) &&
+    be.calls.patches.indexOf('families/mcvay/state/tv') >= 0);
+
+  const patchesBefore = be.calls.patches.length;
+  const r2 = await handleCron(ENV, be.fetchMock, now);
+  check('locations: unchanged snapshot skips state/tv write', r2.ok && r2.tvUpdated === false &&
+    r2.locations === 2 && be.calls.patches.length === patchesBefore);
+
+  be.docs['families/mcvay/locations/uid-tj'].sharing = false;
+  be.docs['families/mcvay/locations/uid-clara'].sharing = false;
+  const r3 = await handleCron(ENV, be.fetchMock, now + 5 * 60000);
+  const snap3 = JSON.parse(be.docs['families/mcvay/state/tv'].json);
+  check('locations: stopping sharing clears stale TV locations + map but keeps hub fields',
+    r3.ok && r3.tvUpdated === true && r3.locations === 0 &&
+    snap3.locations.length === 0 && snap3.locationMarkers.length === 0 &&
+    snap3.locationMapUrl === '' && snap3.currentPageId === 'main' && snap3.claraStars === 12);
+
+  const be2 = makeBackend({
+    'families/mcvay/state/notifications': { enabled: true, events: { choreReminder: 'off' }, quietHours: { enabled: false }, timezone: 'UTC' },
+    'families/mcvay/locations/uid-tj': { uid: 'uid-tj', name: 'Dad', role: 'parent', lat: 41.85, lon: -87.65, updatedAt: now, sharing: true }
+  });
+  const r4 = await handleCron(ENV, be2.fetchMock, now);
+  check('locations: cron does not invent state/tv before a parent publishes a hub snapshot',
+    r4.ok && r4.tvSkipped === 'no-tv' && !('families/mcvay/state/tv' in be2.docs));
+
+  const many = locationSnapshot(Array.from({ length: 12 }, (_, i) => ({
+    name: 'Person ' + i, lat: 40 + i * 0.01, lon: -87, updatedAt: now - 5 * 60000, sharing: true
+  })), now);
+  check('locations: snapshot caps map markers at 10 and keeps TV-safe fields',
+    many.locationMarkers.length === 10 && many.locations.length === 12 &&
+    /min ago/.test(many.locations[0]) && /zoom=12/.test(many.locationMapUrl));
 }
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');

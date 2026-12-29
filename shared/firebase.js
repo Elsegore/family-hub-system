@@ -168,6 +168,7 @@ function blankState(){
     rewards: [],
     rewardRequests: [],
     history: [],
+    locations: [],
     theme: normalizeTheme(null),
     hub: normalizeHub(seed.hub),
     calendarDemo: seed.calendarDemo
@@ -299,6 +300,11 @@ function attachListeners(){
 
   listeners.push(f.collection('history').onSnapshot(function(qs){
     liveState.history = qs.docs.map(docObj).sort(byCreatedDesc);
+    scheduleEmit();
+  }, onErr));
+
+  listeners.push(f.collection('locations').onSnapshot(function(qs){
+    liveState.locations = qs.docs.map(docObj);
     scheduleEmit();
   }, onErr));
 }
@@ -746,8 +752,34 @@ function savePantry(pantry){
   return col('state').doc('pantry').set(clean({ items: FH.normalizePantry(pantry), updatedAt: Date.now() }), { merge: false });
 }
 
+/* Native background-location service config (parent + kid phones only).
+   The refresh token is handed to the Android foreground service and stored
+   only in app-private SharedPreferences; it is never written to Firestore. */
+function nativeLocationConfig(){
+  if (!enabled() || !currentUser || !currentMember) return null;
+  if (currentMember.role !== 'parent' && currentMember.role !== 'kid') return null;
+  var f = CFG.firebase || {};
+  var token = '';
+  try {
+    token = (currentUser.stsTokenManager && currentUser.stsTokenManager.refreshToken) ||
+      currentUser.refreshToken || '';
+  } catch (e) {}
+  if (!token || !f.apiKey || !f.projectId || !CFG.FAMILY_ID) return null;
+  return clean({
+    familyId: CFG.FAMILY_ID,
+    projectId: f.projectId,
+    apiKey: f.apiKey,
+    uid: currentUser.uid,
+    refreshToken: token,
+    name: currentMember.name || 'Family member',
+    role: currentMember.role || ''
+  });
+}
+
 function saveLocation(loc){
   if (!currentUser || !currentMember) return Promise.reject(new Error('Sign in first.'));
+  if (currentMember.role !== 'parent' && currentMember.role !== 'kid')
+    return Promise.reject(new Error('Only parent and kid phones share location.'));
   var uid = currentUser.uid;
   var payload = {
     uid: uid,
@@ -765,6 +797,8 @@ function saveLocation(loc){
 
 function clearLocation(){
   if (!currentUser) return Promise.reject(new Error('Sign in first.'));
+  if (currentMember && currentMember.role !== 'parent' && currentMember.role !== 'kid')
+    return Promise.reject(new Error('Only parent and kid phones share location.'));
   return col('locations').doc(currentUser.uid).set(clean({ uid: currentUser.uid, sharing:false, updatedAt: Date.now(), clearedAt: Date.now() }), { merge: true });
 }
 
@@ -902,6 +936,9 @@ window.FamilyHubFirebase = {
   saveShop: saveShop,
   saveNotifications: saveNotifications,
   saveTimers: saveTimers,
+  saveLocation: saveLocation,
+  clearLocation: clearLocation,
+  nativeLocationConfig: nativeLocationConfig,
   uploadMedia: uploadMedia,
   registerDevice: registerDevice,
   removeDevice: removeDevice,

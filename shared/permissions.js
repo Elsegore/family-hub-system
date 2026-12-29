@@ -12,6 +12,34 @@
     } catch (e) { return null; }
   }
 
+  function locationPlugin() {
+    try {
+      if (!global.Capacitor || !global.Capacitor.isNativePlatform || !global.Capacitor.isNativePlatform()) return null;
+      return (global.Capacitor.Plugins && global.Capacitor.Plugins.FamilyHubLocation) || null;
+    } catch (e) { return null; }
+  }
+
+  /* Native Android foreground service bridge (parent + Clara shells).
+     Stores the refresh token only in app-private SharedPreferences and posts
+     the same Firestore location payload every 5 minutes while the app is
+     closed. Browsers get safe null/false values. */
+  function locationCall(method, arg) {
+    var P = locationPlugin();
+    if (!P || !P[method]) return Promise.resolve(null);
+    try {
+      return Promise.resolve(P[method](arg || {})).catch(function (e) {
+        return { error: (e && (e.message || e.errorMessage || e.error)) || String(e) || 'Location service error' };
+      });
+    } catch (e) {
+      return Promise.resolve({ error: (e && (e.message || e.error)) || String(e) });
+    }
+  }
+  function backgroundSupported() { return !!locationPlugin(); }
+  function locationStatus() { return locationCall('getStatus'); }
+  function startBackgroundLocation(config) { return locationCall('start', config); }
+  function stopBackgroundLocation() { return locationCall('stop'); }
+  function requestBackgroundLocation() { return locationCall('requestBackgroundLocation'); }
+
   function call(method) {
     var P = nativePlugin();
     if (!P || !P[method]) return Promise.resolve(false);
@@ -53,11 +81,17 @@
 
   global.FamilyHubPermissions = {
     native: nativePlugin,
+    locationPlugin: locationPlugin,
     openNotificationSettings: openNotificationSettings,
     openLocationSettings: openLocationSettings,
     openAppSettings: openAppSettings,
     checkLocationPermission: checkLocationPermission,
     locationErrorText: locationErrorText,
-    onReturn: onReturn
+    onReturn: onReturn,
+    backgroundSupported: backgroundSupported,
+    locationStatus: locationStatus,
+    startBackgroundLocation: startBackgroundLocation,
+    stopBackgroundLocation: stopBackgroundLocation,
+    requestBackgroundLocation: requestBackgroundLocation
   };
 })(typeof window !== 'undefined' ? window : this);
