@@ -26,7 +26,7 @@ var calClient = CAL ? CAL.createClient({ onChange: function(st){
 var tvTimer = null, tvLastJson = '';
 var tvSelected = null, tvEditPage = null;
 var locShareTimer = null;
-var locSharing = false;
+var locSharing = false, locBusy = false, locStatus = 'off', locMsg = '', locPermission = 'unknown';
 var calendarView = 'month'; // month | week | planner
 var calendarCursor = new Date();
 var timerTick = null;
@@ -174,8 +174,25 @@ function startNotify(){
     },
     register: function(token, platform){
       return (FB && FB.registerDevice) ? FB.registerDevice(token, platform) : null;
-    }
+    },
+    onStatus: function(st){ applyNotifyStatusDom(st); }
   });
+}
+function applyNotifyStatusDom(st){
+  if(!st) return;
+  var N = window.FamilyHubNotify;
+  var el = document.getElementById('nt-status');
+  if(el && N && N.statusText) el.textContent = N.statusText(st);
+  var perm = document.getElementById('nt-perm');
+  var strong = perm ? perm.querySelector('strong') : null;
+  if(strong) strong.textContent = st.permission==='granted' ? 'Granted' : (st.permission==='denied' ? 'Blocked' : 'Not granted yet');
+  var allow = document.getElementById('nt-allow');
+  if(allow) allow.style.display = (st.native && st.permission!=='granted') ? '' : 'none';
+}
+function refreshNotifyStatusDom(){
+  var N = window.FamilyHubNotify;
+  if(!N || !N.refresh) return;
+  N.refresh().then(function(st){ applyNotifyStatusDom(st); });
 }
 function notify(event, data){
   if(!live || !FB || !FB.notify) return;
@@ -1218,39 +1235,150 @@ function viewTv(){
   };
 }
 
+function locHelpText(){
+  return 'Opt-in. Shares this phone\'s GPS location to the family (for the Roku TV map) while the app is open. Updates every 5 minutes.';
+}
+function locPillText(){
+  if(locSharing){
+    if(locStatus==='gps-off') return 'Phone location off';
+    if(locStatus==='error') return 'Sharing ON (location issue)';
+    if(locStatus==='waiting' || locStatus==='asking') return 'Sharing ON (locating...)';
+    return 'Sharing ON';
+  }
+  if(locStatus==='denied') return 'Location permission off';
+  if(locStatus==='gps-off') return 'Phone location off';
+  if(locStatus==='asking') return 'Asking permission...';
+  if(locStatus==='error' || locStatus==='unavailable') return 'Location unavailable';
+  return 'Sharing OFF';
+}
+function locPermLabel(){
+  if(locPermission==='granted') return 'Granted';
+  if(locPermission==='denied') return 'Blocked';
+  if(locPermission==='prompt') return 'Ask when used';
+  return 'Unknown';
+}
+function applyLocPermissionDom(){
+  var el=document.getElementById('loc-perm'); if(el) el.textContent=locPermLabel();
+  var pill=document.getElementById('loc-pill'); if(pill) pill.textContent=locPillText();
+  var msg=document.getElementById('loc-status'); if(msg) msg.textContent=locMsg || locHelpText();
+  var startBtn=document.getElementById('loc-share-start');
+  if(startBtn) startBtn.disabled = locSharing || locBusy;
+  var stopBtn=document.getElementById('loc-share-stop'); if(stopBtn) stopBtn.disabled = !locSharing && locStatus==='off';
+  var nowBtn=document.getElementById('loc-share-now'); if(nowBtn) nowBtn.disabled = !locSharing || locBusy;
+}
+function refreshLocPermission(){
+  var P = window.FamilyHubPermissions;
+  if(!P || !P.checkLocationPermission) return;
+  P.checkLocationPermission().then(function(state){
+    if(state==='granted' || state==='denied') locPermission=state;
+    else if(locPermission==='unknown') locPermission=state||'unknown';
+    var el=document.getElementById('loc-perm'); if(el) el.textContent=locPermLabel();
+  });
+}
+function locationErrText(err){
+  var P = window.FamilyHubPermissions;
+  if(P && P.locationErrorText) return P.locationErrorText(err);
+  return 'Could not get location. Check phone location permission and GPS.';
+}
+function clearSavedLocationShare(){ try { localStorage.removeItem('fh_loc_share'); } catch(e){} }
+function stopLocTimer(){ if(locShareTimer){ clearInterval(locShareTimer); locShareTimer=null; } }
+function startLocTimer(){
+  stopLocTimer();
+  locShareTimer = setInterval(function(){ pushLocationOnce({ silent:true }); }, 5 * 60 * 1000);
+}
+function saveLocationPos(pos){
+  var c = pos.coords || {};
+  var payload = { lat:c.latitude, lon:c.longitude, accuracy:c.accuracy||0, sharing:true, name: (myName ? myName() : 'Family') };
+  if(live && FB && FB.saveLocation){
+    return FB.saveLocation(payload).catch(function(err){ console.warn('loc save failed', err); });
+  }
+  try { localStorage.setItem('fh_loc_demo', JSON.stringify(payload)); } catch(e){}
+  return Promise.resolve();
+}
 function startLocationSharing(){
-  if(!navigator.geolocation){ toast('Location is not available on this device.'); return; }
-  locSharing = true;
-  try { localStorage.setItem('fh_loc_share','1'); } catch(e){}
-  toast('Location sharing on (updates while app is open)');
-  pushLocationOnce();
-  if(locShareTimer) clearInterval(locShareTimer);
-  locShareTimer = setInterval(pushLocationOnce, 5 * 60 * 1000);
-  render();
+  if(!navigator.geolocation){
+    locStatus='unavailable'; locMsg='Location is not available on this device.';
+    toast(locMsg); if(tab==='family') render(); return;
+  }
+  if(locBusy) return;
+  locBusy = true;
+  locStatus = 'asking';
+  locMsg = 'Waiting for Android location permission...';
+  if(tab==='family') render();
+  navigator.geolocation.getCurrentPosition(function(pos){
+    locBusy = false;
+    locSharing = true;
+    locPermission = 'granted';
+    try { localStorage.setItem('fh_loc_share','1'); } catch(e){}
+    saveLocationPos(pos);
+    locStatus = 'on';
+    locMsg = 'Sharing ON. Updated just now - refreshes while this app is open.';
+    startLocTimer();
+    toast('Location sharing on (updates while app is open)');
+    if(tab==='family') render();
+  }, function(err){
+    console.warn('location error', err);
+    locBusy = false;
+    locSharing = false;
+    clearSavedLocationShare();
+    if(err && err.code === 1) locPermission = 'denied';
+    locStatus = (err && err.code === 1) ? 'denied' : (err && err.code === 2 ? 'gps-off' : 'error');
+    locMsg = locationErrText(err);
+    toast(locMsg);
+    refreshLocPermission();
+    if(tab==='family') render();
+  }, { enableHighAccuracy:true, timeout:15000, maximumAge:60000 });
 }
 function stopLocationSharing(){
-  locSharing = false;
-  try { localStorage.removeItem('fh_loc_share'); } catch(e){}
-  if(locShareTimer){ clearInterval(locShareTimer); locShareTimer=null; }
+  locSharing = false; locBusy = false; locStatus = 'off'; locMsg = '';
+  clearSavedLocationShare();
+  stopLocTimer();
   if(live && FB && FB.clearLocation) FB.clearLocation().catch(function(){});
   toast('Location sharing off');
-  render();
+  if(tab==='family') render();
 }
-function pushLocationOnce(){
+function pushLocationOnce(opts){
+  opts = opts || {};
   if(!navigator.geolocation) return;
+  if(!locSharing){ if(!opts.silent) toast('Start sharing first'); return; }
+  locBusy = true;
+  if(!opts.silent && tab==='family'){ locMsg='Locating...'; applyLocPermissionDom(); }
   navigator.geolocation.getCurrentPosition(function(pos){
-    var c = pos.coords || {};
-    var payload = { lat:c.latitude, lon:c.longitude, accuracy:c.accuracy||0, sharing:true, name: (myName ? myName() : 'Family') };
-    if(live && FB && FB.saveLocation){
-      FB.saveLocation(payload).catch(function(err){ console.warn('loc save failed', err); });
+    locBusy = false;
+    locSharing = true;
+    locPermission = 'granted';
+    locStatus = 'on';
+    locMsg = 'Sharing ON. Updated ' + new Date().toLocaleTimeString() + '.';
+    saveLocationPos(pos);
+    if(tab==='family') render();
+    if(!opts.silent) toast('Location updated');
+  }, function(err){
+    console.warn('location error', err);
+    locBusy = false;
+    var txt = locationErrText(err);
+    if(err && err.code === 1){
+      locSharing = false; locStatus = 'denied'; locPermission = 'denied';
+      clearSavedLocationShare(); stopLocTimer();
+    } else if(err && err.code === 2){
+      locStatus = 'gps-off';
     } else {
-      try { localStorage.setItem('fh_loc_demo', JSON.stringify(payload)); } catch(e){}
+      locStatus = 'error';
     }
-  }, function(err){ console.warn('location error', err); toast('Could not get location. Check phone permission.'); }, { enableHighAccuracy:true, timeout:15000, maximumAge:60000 });
+    locMsg = txt;
+    refreshLocPermission();
+    if(tab==='family') render();
+    if(!opts.silent) toast(txt);
+  }, { enableHighAccuracy:true, timeout:15000, maximumAge:60000 });
 }
 function restoreLocationSharing(){
   var on = false; try { on = localStorage.getItem('fh_loc_share')==='1'; } catch(e){}
-  if(on && !locSharing){ locSharing=true; if(locShareTimer) clearInterval(locShareTimer); locShareTimer=setInterval(pushLocationOnce, 5*60*1000); pushLocationOnce(); }
+  if(on && !locSharing){
+    locSharing = true;
+    locStatus = 'waiting';
+    locMsg = 'Restoring location sharing...';
+    startLocTimer();
+    pushLocationOnce({ silent:true });
+  }
 }
 
 function detectTz(){
@@ -1259,8 +1387,9 @@ function detectTz(){
 function notifySettings(){ return FH.normalizeNotificationSettings(state && state.notifications); }
 function notifyCard(){
   var n = notifySettings();
-  var native = !!(window.FamilyHubNotify && window.FamilyHubNotify.supported && window.FamilyHubNotify.supported());
-  var st = (window.FamilyHubNotify && window.FamilyHubNotify.status) ? window.FamilyHubNotify.status() : { native:native };
+  var N = window.FamilyHubNotify;
+  var native = !!(N && N.supported && N.supported());
+  var st = (N && N.status) ? N.status() : { native:native, permission:'unknown', hasToken:false, registered:false };
   var detected = detectTz();
   var tz = n.timezone || detected || 'America/Chicago';
   var modes = [['instant','Instant'],['digest','Daily digest'],['off','Off']];
@@ -1272,9 +1401,15 @@ function notifyCard(){
         return '<option value="'+m[0]+'"'+(n.events[ev.key]===m[0]?' selected':'')+'>'+m[1]+'</option>';
       }).join('')+'</select></div>';
   }).join('');
-  var statusTxt = native
-    ? (st.hasToken ? 'This phone is registered for pushes.' : (st.started ? 'Waiting for the push token...' : 'Allow notifications on this phone to receive pushes.'))
-    : 'Not in the phone app - pushes open in the installed Family Hub / Chore Stars apps. Settings still save for all phones.';
+  var statusTxt = (N && N.statusText) ? N.statusText(st)
+    : (native ? 'Allow notifications on this phone to receive pushes.' : 'Not in the phone app - pushes open in the installed Family Hub / Chore Stars apps. Settings still save for all phones.');
+  var permTxt = st.permission==='granted' ? 'Granted' : (st.permission==='denied' ? 'Blocked' : 'Not granted yet');
+  var permButtons = native
+    ? '<div class="chips" style="margin-top:10px">'+
+      (st.permission!=='granted' ? '<button class="btn btn-accent" id="nt-allow">Allow notifications</button>' : '')+
+      '<button class="btn btn-soft" id="nt-open-settings">Open notification settings</button>'+
+      '</div>'
+    : '';
   return '<div class="card" id="notify-card"><div class="title">🔔 Push notifications</div>'+
     '<div class="meta">Stars only, never dollar values. Parents get chore/reward requests; Clara gets approvals and chore reminders. '+
     'Quiet hours hold instant pushes; daily digest sends at the digest time.</div>'+
@@ -1287,8 +1422,11 @@ function notifyCard(){
     '<div><label>Chore reminder (minutes before due)</label><input type="number" id="nt-remind" min="0" max="180" value="'+n.reminders.minutesBefore+'"></div></div>'+
     '<label>Timezone (IANA name)</label><input id="nt-tz" value="'+esc(tz)+'">'+
     '<div class="meta">This phone\'s timezone: '+esc(detected||'unknown')+'.</div>'+
-    '<button class="btn btn-accent" id="nt-save">Save notifications</button> '+
+    (native ? '<div class="meta" id="nt-perm" style="margin-top:8px">Notifications permission: <strong>'+esc(permTxt)+'</strong></div>' : '')+
+    '<div class="chips" style="margin-top:10px">'+
+    '<button class="btn btn-accent" id="nt-save">Save notifications</button>'+
     '<button class="btn btn-soft" id="nt-test">Send test push</button>'+
+    '</div>'+ permButtons +
     '<div class="meta" id="nt-status" style="margin-top:8px">'+esc(statusTxt)+'</div></div>';
 }
 function wireNotifications(){
@@ -1332,11 +1470,39 @@ function wireNotifications(){
     FB.notify('test',{}).then(function(r){
       testBtn.disabled=false;
       if(r && r.ok){
-        toast(r.sent ? 'Test push sent to this phone 🔔' : 'Worker reached - no registered phone tokens for your role yet');
+        if(r.sent) toast('Test push sent to this phone 🔔');
+        else if(r.failed) toast('Push failed to deliver to '+r.failed+' phone'+(r.failed===1?'':'s')+'. Check notifications are allowed on this phone.');
+        else toast('Worker reached - no registered phone tokens for your role yet');
       } else {
         toast((r && r.error) || 'Notifications worker is not set up yet');
       }
     }).catch(function(){ testBtn.disabled=false; toast('Could not reach notifications worker'); });
+  };
+  var allowBtn=document.getElementById('nt-allow');
+  if(allowBtn) allowBtn.onclick=function(){
+    if(!live){ toast('Notifications work in the installed phone app'); return; }
+    var N=window.FamilyHubNotify;
+    if(!N || !N.requestPermission){ toast('Allow notifications in Android Settings for this app'); return; }
+    allowBtn.disabled=true;
+    N.requestPermission().then(function(st){
+      applyNotifyStatusDom(st);
+      if(st.permission==='granted'){
+        toast(st.hasToken ? 'Notifications allowed 🔔' : 'Notifications allowed - registering this phone...');
+      } else {
+        toast('Notifications are still blocked. Tap Open notification settings to allow them.');
+      }
+      if(tab==='family') render();
+    });
+  };
+  var openBtn=document.getElementById('nt-open-settings');
+  if(openBtn) openBtn.onclick=function(){
+    var P=window.FamilyHubPermissions;
+    if(P && P.openNotificationSettings){
+      P.openNotificationSettings().then(function(ok){
+        if(!ok){ toast('Open Android Settings > Apps > Family Hub > Notifications'); return; }
+        P.onReturn(function(){ refreshNotifyStatusDom(); if(tab==='family') render(); });
+      });
+    }
   };
 }
 
@@ -1359,13 +1525,16 @@ function viewFamily(){
    'Native app updates show an Update available banner and install with one tap.</div>'+
    '<button class="btn btn-soft" id="check-updates" style="margin-top:10px">Check for updates</button></div>'+
    notifyCard()+
-   '<div class="card"><div class="title">Phone location sharing (TV map)</div>'+
-   '<div class="meta">Opt-in. Shares this phone\'s GPS location to the family (for the Roku TV map) while the app is open. Updates every 5 minutes.</div>'+
-   '<div class="row" style="margin-top:10px"><span class="pill">'+(locSharing?'Sharing ON':'Sharing OFF')+'</span></div>'+
+   '<div class="card" id="loc-card"><div class="title">Phone location sharing (TV map)</div>'+
+   '<div class="meta">'+esc(locHelpText())+'</div>'+
+   '<div class="row" style="margin-top:10px"><span class="pill" id="loc-pill">'+esc(locPillText())+'</span></div>'+
+   '<div class="meta" style="margin-top:8px">Location permission: <strong id="loc-perm">'+esc(locPermLabel())+'</strong></div>'+
+   '<div class="meta" id="loc-status" style="margin-top:6px">'+esc(locMsg || locHelpText())+'</div>'+
    '<div class="chips" style="margin-top:10px">'+
    '<button class="btn '+(locSharing?'btn-soft':'btn-accent')+'" id="loc-share-start">Start sharing</button>'+
    '<button class="btn btn-soft" id="loc-share-stop">Stop sharing</button>'+
    '<button class="btn btn-soft" id="loc-share-now">Update now</button>'+
+   '<button class="btn btn-soft" id="loc-open-settings">Location settings</button>'+
    '</div></div>'+
    state.members.map(function(m){
      return '<div class="card"><div class="row"><div class="chip">'+esc(m.avatar)+'</div><div class="grow">'+
@@ -1481,7 +1650,19 @@ function viewFamily(){
   wireNotifications();
   var ls=document.getElementById('loc-share-start'); if(ls) ls.onclick=startLocationSharing;
   var lx=document.getElementById('loc-share-stop'); if(lx) lx.onclick=stopLocationSharing;
-  var ln=document.getElementById('loc-share-now'); if(ln) ln.onclick=function(){ pushLocationOnce(); toast('Updating location...'); };
+  var ln=document.getElementById('loc-share-now'); if(ln) ln.onclick=function(){ pushLocationOnce(); };
+  var lo=document.getElementById('loc-open-settings'); if(lo) lo.onclick=function(){
+    var P=window.FamilyHubPermissions;
+    if(!P){ toast('Open Android Settings > Location to allow location for Family Hub'); return; }
+    var open = locStatus==='denied' ? P.openAppSettings() : P.openLocationSettings();
+    open.then(function(ok){
+      if(!ok){ toast('Open Android Settings > Location to allow location for Family Hub'); return; }
+      P.onReturn(function(){ refreshLocPermission(); if(tab==='family') render(); });
+    });
+  };
+  refreshLocPermission();
+  applyLocPermissionDom();
+  refreshNotifyStatusDom();
   var resetBtn=document.getElementById('theme-reset');
   if(resetBtn) resetBtn.onclick=function(){ state=FH.resetDemo(); FH.saveState(state); toast('Demo reset'); render(); };
   var checkBtn=document.getElementById('check-updates');

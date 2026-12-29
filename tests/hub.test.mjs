@@ -746,6 +746,52 @@ try {
       const fj = JSON.parse(fs.readFileSync(path.join(root, 'firebase.json'), 'utf8'));
       return fj.firestore && fj.firestore.rules === 'firebase/firestore.rules';
     })());
+  check('permissions: shells show foreground alerts and declare notification + foreground location (no background location)',
+    [parentCap, claraCap].every(function (cap) {
+      const po = cap.plugins && cap.plugins.PushNotifications && cap.plugins.PushNotifications.presentationOptions;
+      return Array.isArray(po) && po.indexOf('alert') >= 0 && po.indexOf('sound') >= 0 && po.indexOf('badge') >= 0;
+    }) &&
+    [ntParentManifest, ntClaraManifest].every(function (man) {
+      return /ACCESS_FINE_LOCATION/.test(man) && /ACCESS_COARSE_LOCATION/.test(man) &&
+        !/ACCESS_BACKGROUND_LOCATION/.test(man) &&
+        /com\.google\.firebase\.messaging\.default_notification_icon/.test(man) &&
+        /com\.google\.firebase\.messaging\.default_notification_color/.test(man) &&
+        /com\.google\.firebase\.messaging\.default_notification_channel_id/.test(man) &&
+        /android:value="family_hub"/.test(man);
+    }));
+  check('permissions: notification icon, native channel + settings plugin registered in both shells',
+    [['parent-app', 'parent'], ['clara-app', 'clara']].every(function (pair) {
+      const base = path.join(root, pair[0], 'android', 'app', 'src', 'main');
+      const iconPath = path.join(base, 'res', 'drawable', 'ic_stat_family_hub.xml');
+      const main = fs.readFileSync(path.join(base, 'java', 'com', 'mcvay', 'familyhub', pair[1], 'MainActivity.java'), 'utf8');
+      const plug = fs.readFileSync(path.join(base, 'java', 'com', 'mcvay', 'familyhub', pair[1], 'FamilyHubPermissionsPlugin.java'), 'utf8');
+      return fs.existsSync(iconPath) && /<vector/.test(fs.readFileSync(iconPath, 'utf8')) &&
+        /registerPlugin\(FamilyHubPermissionsPlugin\.class\)/.test(main) &&
+        /new NotificationChannel\("family_hub"/.test(main) &&
+        /@CapacitorPlugin\(name = "FamilyHubPermissions"\)/.test(plug) &&
+        /public void openNotificationSettings/.test(plug) &&
+        /public void openLocationSettings/.test(plug) &&
+        /public void openAppSettings/.test(plug);
+    }));
+  const permJs = fs.readFileSync(path.join(root, 'shared', 'permissions.js'), 'utf8');
+  check('permissions: shared helper + notify wrapper expose permission state, retry, settings + status text',
+    /openNotificationSettings/.test(permJs) && /openLocationSettings/.test(permJs) &&
+    /openAppSettings/.test(permJs) && /locationErrorText/.test(permJs) &&
+    /checkLocationPermission/.test(permJs) && /onReturn/.test(permJs) &&
+    /checkPermissions/.test(ntNotifyJs) && /requestPermission/.test(ntNotifyJs) &&
+    /statusText/.test(ntNotifyJs) && /registrationError/.test(ntNotifyJs) &&
+    /'permissions\.js'/.test(mpBuildWww) &&
+    /shared\/permissions\.js/.test(mpParentHtml) && /shared\/permissions\.js/.test(mpClaraHtml) &&
+    mpParentHtml.indexOf('shared/permissions.js') < mpParentHtml.indexOf('app.js') &&
+    mpClaraHtml.indexOf('shared/permissions.js') < mpClaraHtml.indexOf('app.js'));
+  check('permissions: parent + Clara cards show notification + location permission state and settings/retry buttons',
+    /nt-allow/.test(ntParentJs) && /nt-open-settings/.test(ntParentJs) && /nt-perm/.test(ntParentJs) &&
+    /nt-allow/.test(ntClaraJs) && /nt-open-settings/.test(ntClaraJs) && /nt-perm/.test(ntClaraJs) &&
+    /clara-notify-card/.test(ntClaraJs) &&
+    /loc-share-start/.test(ntParentJs) && /loc-open-settings/.test(ntParentJs) && /loc-perm/.test(ntParentJs) &&
+    /loc-share-start/.test(ntClaraJs) && /loc-open-settings/.test(ntClaraJs) && /loc-perm/.test(ntClaraJs) &&
+    /locStatus/.test(ntParentJs) && /locStatus/.test(ntClaraJs) &&
+    /locationErrorText/.test(ntParentJs) && /locationErrorText/.test(ntClaraJs));
 
   function walk(dir) {
     let out = [];

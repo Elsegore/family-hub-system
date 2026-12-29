@@ -21,7 +21,7 @@ fs.mkdirSync(shared, { recursive: true });
 fs.copyFileSync(path.join(src, 'index.html'), path.join(out, 'index.html'));
 fs.copyFileSync(path.join(src, 'app.js'), path.join(out, 'app.js'));
 
-const sharedFiles = ['core.js', 'theme.css', 'firebase.js', 'firebase-config.js', 'calendar.js', 'grid.js', 'hub-json.js', 'updater.js', 'notify.js'];
+const sharedFiles = ['core.js', 'theme.css', 'firebase.js', 'firebase-config.js', 'calendar.js', 'grid.js', 'hub-json.js', 'updater.js', 'permissions.js', 'notify.js'];
 for (const f of sharedFiles) {
   const p = path.join(root, 'shared', f);
   if (fs.existsSync(p)) fs.copyFileSync(p, path.join(shared, f));

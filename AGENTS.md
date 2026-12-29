@@ -77,8 +77,8 @@ Web apps are HTML/CSS/JS, Capacitor-ready. Demo mode = localStorage seed data.
   to a public GitHub release; `updates.json` points the in-app updater
   at the GitHub download URLs.
 - Shared web files copied by build-www.js: core.js, theme.css, firebase.js,
-  firebase-config.js, calendar.js, grid.js, hub-json.js, updater.js, notify.js
-  (plus shared/monsters/ recursively)
+  firebase-config.js, calendar.js, grid.js, hub-json.js, updater.js,
+  permissions.js, notify.js (plus shared/monsters/ recursively)
 - Android shells include `@capacitor/push-notifications` v6 and
   `android/app/google-services.json` (client config, safe to commit);
   `google-services.json` is project-level with both Android app IDs.
